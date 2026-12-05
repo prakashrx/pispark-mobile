@@ -30,10 +30,16 @@ jobs:
           distribution: temurin
           java-version: "21"
       # Checks the Gradle wrapper is a genuine Gradle release before anything runs it.
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      # Downloads are kept between runs, keyed on everything that decides them. (setup-gradle's first, cache-less
+      # run failed to resolve plugins that plain Gradle resolved fine on the same runner.)
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          validate-wrappers: true
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/gradle/libs.versions.toml', 'android/**/*.gradle.kts') }}
+          restore-keys: gradle-
       # Each check runs even when one before it failed, so a red run lists every problem at once.
       - id: format
         run: ./gradlew spotlessCheck
