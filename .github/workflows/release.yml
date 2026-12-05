@@ -1,0 +1,72 @@
+name: Release
+
+# Every commit to main that passes CI becomes a signed release: v0.1.<n>, where n (this workflow's run
+# number) is also the app's version code, so each release updates the one before it.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+      VERSION_NAME: 0.1.${{ github.run_number }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      # The key is written only for this build, outside the checkout, and removed with the runner.
+      - name: Build the signed APK
+        working-directory: android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          export ANDROID_KEYSTORE="$RUNNER_TEMP/release.p12"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE"
+          ./gradlew assembleRelease
+          rm -f "$ANDROID_KEYSTORE"
+          mkdir -p "$RUNNER_TEMP/out"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/out/pispark-$VERSION_NAME.apk"
+      # Refuses to publish an APK that isn't signed with the release key.
+      - name: Check the signature
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --print-certs "$RUNNER_TEMP/out/pispark-$VERSION_NAME.apk" | tee "$RUNNER_TEMP/certs.txt"
+          grep -q "SHA-256 digest: 6980f015fbe569535489fb3f55336bd14fb53a7f43029dc8c533721ef8350d13" "$RUNNER_TEMP/certs.txt"
+          cd "$RUNNER_TEMP/out" && sha256sum *.apk > SHA256SUMS
+      # Anyone can check the APK came from this workflow: gh attestation verify <apk> --repo prakashrx/pispark-mobile
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/out/*.apk
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION_NAME" "$RUNNER_TEMP"/out/* --repo "$GITHUB_REPOSITORY" --target "$SHA" \
+            --title "PiSpark for Android $VERSION_NAME" --generate-notes \
+            --notes "Install: open pispark-$VERSION_NAME.apk on your phone. Signing certificate SHA-256: 69:80:F0:15:FB:E5:69:53:54:89:FB:3F:55:33:6B:D1:4F:B5:3A:7F:43:02:9D:C8:C5:33:72:1E:F8:35:0D:13"

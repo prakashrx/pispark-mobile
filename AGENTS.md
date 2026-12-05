@@ -17,7 +17,8 @@ android/app/src/main/java/dev/pispark/app/
   servers/          Address (what may be opened), Store (saved.json), ServerList (UI)
   web/              ServerScreen (the WebView), Navigation (which links stay), Forget
   lock/             Lock (biometric prompt, when to ask), LockScreen
-  ui/               Theme and server colours
+  ui/               Theme, server colours, system-bar icons
+  updates/          Asks GitHub for a newer release (releases only)
 ```
 
 Rules that matter are plain functions with JVM unit tests (`parseAddress`, `navigationFor`, `Store`). Keep Android-free logic Android-free so it stays testable without a device.
@@ -43,6 +44,10 @@ cd android
 Kotlin warnings and lint warnings fail the build. Format with `./gradlew spotlessApply` (ktlint, 140 columns). CI runs the same on every pull request; Actions are pinned to commits, the Gradle wrapper is validated, and Dependabot proposes updates weekly after a 7-day cooldown.
 
 Before a change counts as done, try it on an emulator (or a phone) against a real PiSpark: `adb reverse tcp:5200 tcp:5200` and add `http://127.0.0.1:5200` in a debug build. Say what you tested live and what only automatically.
+
+## Releases
+
+Every push to `main` that passes CI is released by `.github/workflows/release.yml`: `v0.1.<n>`, version code `n`, signed with the release key from Actions secrets, signature checked, attested. Never weaken those steps, and never print or commit the key or its password.
 
 ## Delivery
 

@@ -27,5 +27,6 @@
     <string name="stopped_body">The page stopped unexpectedly. Retry opens it again.</string>
     <string name="retry">Retry</string>
     <string name="back_to_servers">Servers</string>
+    <string name="update_available">Update available · %1$s</string>
     <string name="download_started">Downloading %1$s</string>
 </resources>

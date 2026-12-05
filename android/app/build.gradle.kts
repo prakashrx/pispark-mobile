@@ -14,8 +14,24 @@ android {
         applicationId = "dev.pispark.app"
         minSdk = 30
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        // Releases number themselves from CI (release.yml); a local build is 1, so any release updates it.
+        versionCode = providers.environmentVariable("VERSION_CODE").orNull?.toInt() ?: 1
+        versionName = providers.environmentVariable("VERSION_NAME").orNull ?: "0.1.0-dev"
+    }
+
+    // The release key lives only in CI secrets and with the owner, never in the repository (SECURITY.md).
+    // Without it, a release build stays unsigned.
+    val keystore = providers.environmentVariable("ANDROID_KEYSTORE").orNull
+    signingConfigs {
+        if (keystore != null) {
+            create("release") {
+                storeFile = file(keystore)
+                storeType = "PKCS12"
+                storePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").get()
+                keyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").get()
+                keyPassword = storePassword
+            }
+        }
     }
 
     buildTypes {
@@ -25,6 +41,7 @@ android {
         }
         release {
             buildConfigField("boolean", "LOOPBACK_HTTP", "false")
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

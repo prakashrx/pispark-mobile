@@ -1,5 +1,6 @@
 package dev.pispark.app.servers
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,16 +36,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import dev.pispark.app.BuildConfig
 import dev.pispark.app.R
 import dev.pispark.app.ui.SystemBarIcons
 import dev.pispark.app.ui.serverColor
+import dev.pispark.app.updates.Update
 import dev.pispark.app.web.forgetOrigin
 import java.net.URI
 
@@ -53,6 +57,7 @@ import java.net.URI
 fun ServerList(
     saved: Saved,
     lockAvailable: Boolean,
+    update: Update?,
     onOpen: (Server, start: String?) -> Unit,
     store: Store,
 ) {
@@ -91,6 +96,12 @@ fun ServerList(
                 Text(stringResource(R.string.servers_add))
             }
             Spacer(Modifier.weight(1f))
+            update?.let {
+                val context = LocalContext.current
+                TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, it.download.toUri())) }) {
+                    Text(stringResource(R.string.update_available, it.version))
+                }
+            }
             if (lockAvailable) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.lock_setting), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)

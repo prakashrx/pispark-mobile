@@ -9,11 +9,12 @@ The app is a container for PiSpark's web UI. What protects your PiSpark is PiSpa
 - **Sign-ins stay on the phone.** A server's sign-in is its cookie, kept by the system WebView. The app is excluded from backups and device transfers. Removing a server deletes its cookies and stored data.
 - **The lock** covers the screen until you unlock with your fingerprint or the phone's screen lock. It is a convenience against someone picking up an unlocked phone, not encryption.
 - **What the app keeps** (`saved.json` in its private storage): server names, addresses and colours, the one open last, and whether it locks. Nothing secret.
+- **Updates:** a release asks GitHub once per start whether a newer release exists (`api.github.com`, nothing about you or your servers is sent) and offers its download; it never installs anything itself. Debug builds don't ask.
 - **The app identifies itself** to the server by adding `PiSparkAndroid/<version>` to its user agent.
 
 ## In the repository
 
-No keys, tokens or signing material are ever committed; `.gitignore` refuses the usual key files. Release signing, when it comes, uses a key kept outside the repository (CI secrets).
+No keys, tokens or signing material are ever committed; `.gitignore` refuses the usual key files. Releases are signed with one key held by the owner and in this repository's Actions secrets; the Release workflow writes it only for the build, refuses an APK not signed with it, and attests each APK (`gh attestation verify`). Android installs an update only when it carries the same key, so a copy signed by anyone else can't replace an installed app.
 
 ## Reporting a vulnerability
 

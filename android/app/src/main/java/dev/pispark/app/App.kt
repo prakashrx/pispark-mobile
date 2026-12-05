@@ -3,8 +3,10 @@ package dev.pispark.app
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -13,6 +15,8 @@ import dev.pispark.app.lock.Lock
 import dev.pispark.app.lock.LockScreen
 import dev.pispark.app.servers.ServerList
 import dev.pispark.app.servers.Store
+import dev.pispark.app.updates.Update
+import dev.pispark.app.updates.checkForUpdate
 import dev.pispark.app.web.ServerScreen
 
 /** The server list, or one server's PiSpark; the lock covers both. The app opens on the server used last. */
@@ -26,12 +30,16 @@ fun App(
     // A pairing link opens pairing once; every later visit opens the server's home.
     var start by rememberSaveable { mutableStateOf<String?>(null) }
     val open = saved.servers.find { it.id == openId }
+    // Releases check for a newer release once per start; debug builds are installed by hand.
+    var update by remember { mutableStateOf<Update?>(null) }
+    LaunchedEffect(Unit) { if (!BuildConfig.DEBUG) update = checkForUpdate(BuildConfig.VERSION_CODE) }
 
     Box(Modifier.fillMaxSize()) {
         if (open == null) {
             ServerList(
                 saved = saved,
                 lockAvailable = lock.available(),
+                update = update,
                 onOpen = { server, first ->
                     openId = server.id
                     start = first

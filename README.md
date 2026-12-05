@@ -10,6 +10,12 @@ A small Android app for [PiSpark](https://github.com/prakashrx/pispark): it show
 
 Everything you see inside a server is that server's PiSpark, so every PiSpark update, and every extension's own screens, reach the app without an app update.
 
+## Install
+
+On your phone, open the [latest release](https://github.com/prakashrx/pispark-mobile/releases/latest) and tap the `.apk`. The first time, Android asks you to allow installs from your browser; turn it on, and confirm Play Protect if it asks. Later releases install over it and keep your servers. The app says on its server list when a newer release is out.
+
+Every release is signed with the same key (certificate SHA-256 `69:80:F0:15:FB:E5:69:53:54:89:FB:3F:55:33:6B:D1:4F:B5:3A:7F:43:02:9D:C8:C5:33:72:1E:F8:35:0D:13`) and built by this repository's Release workflow: `gh attestation verify pispark-<version>.apk --repo prakashrx/pispark-mobile` checks a download.
+
 ## Add a server
 
 Turn on remote access on the computer (Settings › Remote access in PiSpark), then in the app tap **Add server** and paste the pairing link (`https://…/pair#CODE`) or the address. A pairing link opens straight onto pairing.
