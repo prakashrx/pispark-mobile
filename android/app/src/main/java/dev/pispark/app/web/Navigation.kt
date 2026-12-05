@@ -1,6 +1,6 @@
-package io.github.prakashrx.pispark.web
+package dev.pispark.app.web
 
-import io.github.prakashrx.pispark.servers.originOf
+import dev.pispark.app.servers.originOf
 import java.net.URI
 
 /** Where a link goes: stays in the server's view, opens in another app (the browser, mail), or nowhere. */

@@ -1,4 +1,4 @@
-package io.github.prakashrx.pispark
+package dev.pispark.app
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,11 +9,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.prakashrx.pispark.lock.Lock
-import io.github.prakashrx.pispark.lock.LockScreen
-import io.github.prakashrx.pispark.servers.ServerList
-import io.github.prakashrx.pispark.servers.Store
-import io.github.prakashrx.pispark.web.ServerScreen
+import dev.pispark.app.lock.Lock
+import dev.pispark.app.lock.LockScreen
+import dev.pispark.app.servers.ServerList
+import dev.pispark.app.servers.Store
+import dev.pispark.app.web.ServerScreen
 
 /** The server list, or one server's PiSpark; the lock covers both. The app opens on the server used last. */
 @Composable

@@ -1,4 +1,4 @@
-package io.github.prakashrx.pispark.web
+package dev.pispark.app.web
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

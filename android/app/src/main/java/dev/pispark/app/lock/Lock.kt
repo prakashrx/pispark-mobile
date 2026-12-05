@@ -1,4 +1,4 @@
-package io.github.prakashrx.pispark.lock
+package dev.pispark.app.lock
 
 import android.os.SystemClock
 import androidx.biometric.BiometricManager
@@ -12,8 +12,8 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
-import io.github.prakashrx.pispark.R
-import io.github.prakashrx.pispark.servers.Store
+import dev.pispark.app.R
+import dev.pispark.app.servers.Store
 
 /**
  * Asks for the fingerprint (or the phone's screen lock) when the app opens, and again when it comes back

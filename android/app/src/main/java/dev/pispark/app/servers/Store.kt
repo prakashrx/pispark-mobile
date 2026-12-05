@@ -1,4 +1,4 @@
-package io.github.prakashrx.pispark.servers
+package dev.pispark.app.servers
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

@@ -11,7 +11,7 @@ A thin native shell around PiSpark's web UI. **Pi runs the agent, PiSpark hosts 
 ## Layout
 
 ```
-android/app/src/main/java/io/github/prakashrx/pispark/
+android/app/src/main/java/dev/pispark/app/
   MainActivity.kt   the one Activity: edge to edge, the lock, the Compose content
   App.kt            server list or one server; the lock on top
   servers/          Address (what may be opened), Store (saved.json), ServerList (UI)

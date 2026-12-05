@@ -5,13 +5,13 @@ plugins {
 }
 
 android {
-    namespace = "io.github.prakashrx.pispark"
+    namespace = "dev.pispark.app"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
 
     defaultConfig {
-        applicationId = "io.github.prakashrx.pispark"
+        applicationId = "dev.pispark.app"
         minSdk = 30
         targetSdk = 37
         versionCode = 1

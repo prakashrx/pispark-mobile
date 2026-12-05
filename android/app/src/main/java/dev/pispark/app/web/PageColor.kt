@@ -1,4 +1,4 @@
-package io.github.prakashrx.pispark.web
+package dev.pispark.app.web
 
 /** Reads the page's background, so the strips behind the system bars match it. */
 const val PAGE_BACKGROUND_SCRIPT = "getComputedStyle(document.documentElement).backgroundColor"

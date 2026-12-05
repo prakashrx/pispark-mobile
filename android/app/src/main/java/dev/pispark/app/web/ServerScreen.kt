@@ -1,4 +1,4 @@
-package io.github.prakashrx.pispark.web
+package dev.pispark.app.web
 
 import android.annotation.SuppressLint
 import android.app.DownloadManager
@@ -53,10 +53,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import io.github.prakashrx.pispark.BuildConfig
-import io.github.prakashrx.pispark.R
-import io.github.prakashrx.pispark.servers.Server
-import io.github.prakashrx.pispark.ui.SystemBarIcons
+import dev.pispark.app.BuildConfig
+import dev.pispark.app.R
+import dev.pispark.app.servers.Server
+import dev.pispark.app.ui.SystemBarIcons
 
 /** Why a server's page isn't showing. */
 private enum class Problem { Unreachable, Untrusted, Stopped }

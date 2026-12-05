@@ -1,4 +1,4 @@
-package io.github.prakashrx.pispark.ui
+package dev.pispark.app.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -6,7 +6,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import io.github.prakashrx.pispark.servers.SERVER_COLORS
+import dev.pispark.app.servers.SERVER_COLORS
 
 private val Light = lightColorScheme(background = Color.White, surface = Color.White)
 private val Dark = darkColorScheme(background = Color(0xFF141414), surface = Color(0xFF141414))

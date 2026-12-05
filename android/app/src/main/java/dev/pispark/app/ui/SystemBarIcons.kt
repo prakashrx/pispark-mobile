@@ -1,4 +1,4 @@
-package io.github.prakashrx.pispark.ui
+package dev.pispark.app.ui
 
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable

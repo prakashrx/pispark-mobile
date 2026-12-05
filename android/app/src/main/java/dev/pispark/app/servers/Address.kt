@@ -1,4 +1,4 @@
-package io.github.prakashrx.pispark.servers
+package dev.pispark.app.servers
 
 import java.net.URI
 

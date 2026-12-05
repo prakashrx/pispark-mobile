@@ -1,4 +1,4 @@
-package io.github.prakashrx.pispark.lock
+package dev.pispark.app.lock
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,7 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import io.github.prakashrx.pispark.R
+import dev.pispark.app.R
 
 /** Covers everything while locked; touches don't reach what's underneath. */
 @Composable

@@ -1,4 +1,4 @@
-package io.github.prakashrx.pispark.web
+package dev.pispark.app.web
 
 import android.webkit.CookieManager
 import android.webkit.WebStorage

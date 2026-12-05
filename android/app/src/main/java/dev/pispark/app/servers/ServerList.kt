@@ -1,4 +1,4 @@
-package io.github.prakashrx.pispark.servers
+package dev.pispark.app.servers
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,11 +41,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import io.github.prakashrx.pispark.BuildConfig
-import io.github.prakashrx.pispark.R
-import io.github.prakashrx.pispark.ui.SystemBarIcons
-import io.github.prakashrx.pispark.ui.serverColor
-import io.github.prakashrx.pispark.web.forgetOrigin
+import dev.pispark.app.BuildConfig
+import dev.pispark.app.R
+import dev.pispark.app.ui.SystemBarIcons
+import dev.pispark.app.ui.serverColor
+import dev.pispark.app.web.forgetOrigin
 import java.net.URI
 
 /** Every server on this phone, each with its name and colour: tap one to open it. */
