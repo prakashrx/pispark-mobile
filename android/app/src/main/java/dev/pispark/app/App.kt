@@ -28,7 +28,8 @@ fun App(
     val saved by store.saved.collectAsStateWithLifecycle()
     var openId by rememberSaveable { mutableStateOf(saved.last) }
     // A pairing link opens pairing once; every later visit opens the server's home.
-    var start by rememberSaveable { mutableStateOf<String?>(null) }
+    // Not saved: after the app is restored, a used pairing link would only show pairing again.
+    var start by remember { mutableStateOf<String?>(null) }
     val open = saved.servers.find { it.id == openId }
     // Releases check for a newer release once per start; debug builds are installed by hand.
     var update by remember { mutableStateOf<Update?>(null) }

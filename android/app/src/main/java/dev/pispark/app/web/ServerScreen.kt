@@ -105,10 +105,11 @@ fun ServerScreen(
             ).apply { loadUrl(if (attempt == 0) start else "${server.origin}/") }
         }
     DisposableEffect(webView) { onDispose { webView.destroy() } }
-    // The page's theme may have changed while the app was away.
+    // The page's theme may have changed while the app was away. Leaving it saves cookies to disk: the WebView
+    // writes them only now and then, and a paired device's sign-in is a cookie the app must not lose.
     LifecycleResumeEffect(webView) {
         readPageColor(webView) { pageColor = it }
-        onPauseOrDispose {}
+        onPauseOrDispose { CookieManager.getInstance().flush() }
     }
     BackHandler { if (problem == null && webView.canGoBack()) webView.goBack() else onClose() }
 
@@ -199,7 +200,11 @@ private class ServerClient(
     override fun onPageFinished(
         view: WebView,
         url: String,
-    ) = readPageColor(view, onPageColor)
+    ) {
+        // Pairing sets the sign-in cookie; keep it on disk at once rather than whenever the WebView gets to it.
+        CookieManager.getInstance().flush()
+        readPageColor(view, onPageColor)
+    }
 
     override fun shouldOverrideUrlLoading(
         view: WebView,
