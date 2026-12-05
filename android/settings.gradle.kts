@@ -7,13 +7,15 @@ pluginManagement {
                 includeGroupByRegex("androidx.*")
             }
         }
+        // Maven Central refuses some of GitHub's runners (HTTP 429); Google's mirror of it serves the same files.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/") { name = "MavenCentralMirror" }
         mavenCentral()
         gradlePluginPortal()
     }
 }
 
 dependencyResolutionManagement {
-    // Every dependency comes from these two repositories, and a module can't add another.
+    // Every dependency comes from these repositories, and a module can't add another.
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google {
@@ -23,6 +25,8 @@ dependencyResolutionManagement {
                 includeGroupByRegex("androidx.*")
             }
         }
+        // Maven Central refuses some of GitHub's runners (HTTP 429); Google's mirror of it serves the same files.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/") { name = "MavenCentralMirror" }
         mavenCentral()
     }
 }
