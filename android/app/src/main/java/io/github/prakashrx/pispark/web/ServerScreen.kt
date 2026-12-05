@@ -1,0 +1,288 @@
+package io.github.prakashrx.pispark.web
+
+import android.annotation.SuppressLint
+import android.app.DownloadManager
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.net.http.SslError
+import android.os.Environment
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
+import android.webkit.URLUtil
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import io.github.prakashrx.pispark.BuildConfig
+import io.github.prakashrx.pispark.R
+import io.github.prakashrx.pispark.servers.Server
+import io.github.prakashrx.pispark.ui.SystemBarIcons
+
+/** Why a server's page isn't showing. */
+private enum class Problem { Unreachable, Untrusted, Stopped }
+
+/**
+ * One server's own PiSpark web UI, filling the screen between the system bars and above the keyboard.
+ * Back goes back in the page, then to the server list.
+ */
+@Composable
+fun ServerScreen(
+    server: Server,
+    start: String,
+    onClose: () -> Unit,
+) {
+    val context = LocalContext.current
+    var problem by remember(server.id) { mutableStateOf<Problem?>(null) }
+    // Each retry starts a fresh WebView: after a crashed page the old one can't be used again.
+    var attempt by remember(server.id) { mutableIntStateOf(0) }
+    var pageColor by remember(server.id) { mutableStateOf<Int?>(null) }
+    var pendingFiles by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
+    val chooser =
+        rememberLauncherForActivityResult(StartActivityForResult()) { result ->
+            pendingFiles?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
+            pendingFiles = null
+        }
+    val pickFiles by rememberUpdatedState { callback: ValueCallback<Array<Uri>>, intent: Intent ->
+        pendingFiles?.onReceiveValue(null)
+        pendingFiles = callback
+        try {
+            chooser.launch(intent)
+            true
+        } catch (_: ActivityNotFoundException) {
+            pendingFiles = null
+            false
+        }
+    }
+
+    val webView =
+        remember(server.id, attempt) {
+            serverWebView(
+                context = context,
+                origin = server.origin,
+                onProblem = { problem = it },
+                onPageColor = { pageColor = it },
+                onPickFiles = { callback, intent -> pickFiles(callback, intent) },
+            ).apply { loadUrl(if (attempt == 0) start else "${server.origin}/") }
+        }
+    DisposableEffect(webView) { onDispose { webView.destroy() } }
+    // The page's theme may have changed while the app was away.
+    LifecycleResumeEffect(webView) {
+        readPageColor(webView) { pageColor = it }
+        onPauseOrDispose {}
+    }
+    BackHandler { if (problem == null && webView.canGoBack()) webView.goBack() else onClose() }
+
+    val background = pageColor?.let(::Color) ?: MaterialTheme.colorScheme.background
+    SystemBarIcons(background)
+    Surface(Modifier.fillMaxSize(), color = background) {
+        Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
+            AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
+            problem?.let {
+                ProblemScreen(server.name, it, onRetry = {
+                    problem = null
+                    attempt++
+                }, onClose = onClose)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProblemScreen(
+    name: String,
+    problem: Problem,
+    onRetry: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val title = if (problem == Problem.Stopped) R.string.stopped_title else R.string.unreachable_title
+            val body =
+                when (problem) {
+                    Problem.Unreachable -> R.string.unreachable_body
+                    Problem.Untrusted -> R.string.untrusted_body
+                    Problem.Stopped -> R.string.stopped_body
+                }
+            Text(stringResource(title, name), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row {
+                TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+                TextButton(onClick = onClose) { Text(stringResource(R.string.back_to_servers)) }
+            }
+        }
+    }
+}
+
+// PiSpark is a JavaScript app; the WebView opens only the server's own origin (navigationFor), never files.
+@SuppressLint("SetJavaScriptEnabled")
+private fun serverWebView(
+    context: Context,
+    origin: String,
+    onProblem: (Problem) -> Unit,
+    onPageColor: (Int) -> Unit,
+    onPickFiles: (ValueCallback<Array<Uri>>, Intent) -> Boolean,
+): WebView =
+    WebView(context).apply {
+        // Without a fixed size the page's viewport units (PiSpark's 100dvh) measure 0 and nothing shows.
+        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            setSupportMultipleWindows(false)
+            setGeolocationEnabled(false)
+            // Lets PiSpark's web UI tell it runs in this app, without any change to PiSpark today.
+            userAgentString = "$userAgentString PiSparkAndroid/${BuildConfig.VERSION_NAME}"
+        }
+        CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
+        webViewClient = ServerClient(origin, onProblem, onPageColor)
+        webChromeClient =
+            object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    view: WebView,
+                    callback: ValueCallback<Array<Uri>>,
+                    params: FileChooserParams,
+                ) = onPickFiles(callback, params.createIntent())
+            }
+        setDownloadListener { url, userAgent, disposition, mime, _ ->
+            if (navigationFor(url, origin) == Navigation.InApp) download(context, url, userAgent, disposition, mime)
+        }
+    }
+
+private class ServerClient(
+    private val origin: String,
+    private val onProblem: (Problem) -> Unit,
+    private val onPageColor: (Int) -> Unit,
+) : WebViewClient() {
+    override fun onPageFinished(
+        view: WebView,
+        url: String,
+    ) = readPageColor(view, onPageColor)
+
+    override fun shouldOverrideUrlLoading(
+        view: WebView,
+        request: WebResourceRequest,
+    ): Boolean {
+        val url = request.url.toString()
+        return when (navigationFor(url, origin)) {
+            Navigation.InApp -> {
+                false
+            }
+
+            Navigation.Outside -> {
+                openOutside(view.context, url)
+                true
+            }
+
+            Navigation.Blocked -> {
+                true
+            }
+        }
+    }
+
+    override fun onReceivedError(
+        view: WebView,
+        request: WebResourceRequest,
+        error: WebResourceError,
+    ) {
+        if (request.isForMainFrame) onProblem(Problem.Unreachable)
+    }
+
+    // A certificate the phone doesn't trust is refused, never accepted on the person's behalf.
+    @SuppressLint("WebViewClientOnReceivedSslError")
+    override fun onReceivedSslError(
+        view: WebView,
+        handler: SslErrorHandler,
+        error: SslError,
+    ) {
+        handler.cancel()
+        onProblem(Problem.Untrusted)
+    }
+
+    override fun onRenderProcessGone(
+        view: WebView,
+        detail: RenderProcessGoneDetail,
+    ): Boolean {
+        onProblem(Problem.Stopped)
+        return true
+    }
+}
+
+private fun readPageColor(
+    view: WebView,
+    onColor: (Int) -> Unit,
+) = view.evaluateJavascript(PAGE_BACKGROUND_SCRIPT) { result -> parsePageColor(result)?.let(onColor) }
+
+private fun openOutside(
+    context: Context,
+    url: String,
+) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
+    } catch (_: ActivityNotFoundException) {
+        // Nothing on the phone opens it: the link does nothing, as in a browser.
+    }
+}
+
+/** Saves a file from the server to Downloads, signed in as the page is (its cookie goes only to its own origin). */
+private fun download(
+    context: Context,
+    url: String,
+    userAgent: String,
+    disposition: String?,
+    mime: String?,
+) {
+    val name = URLUtil.guessFileName(url, disposition, mime)
+    val request =
+        DownloadManager
+            .Request(url.toUri())
+            .addRequestHeader("User-Agent", userAgent)
+            .setMimeType(mime)
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
+    CookieManager.getInstance().getCookie(url)?.let { request.addRequestHeader("Cookie", it) }
+    context.getSystemService(DownloadManager::class.java).enqueue(request)
+    Toast.makeText(context, context.getString(R.string.download_started, name), Toast.LENGTH_SHORT).show()
+}

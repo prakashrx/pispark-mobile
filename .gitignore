@@ -1,0 +1,17 @@
+# Build output and local machine state: nothing here belongs in the repository.
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+captures/
+.DS_Store
+
+# Keys and secrets never live in the repository (SECURITY.md).
+*.jks
+*.keystore
+*.p12
+*.pem
+keystore.properties
+.env
