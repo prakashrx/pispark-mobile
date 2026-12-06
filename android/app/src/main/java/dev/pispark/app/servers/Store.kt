@@ -11,13 +11,17 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
 
-/** A PiSpark server on the list. [color] picks its colour from [SERVER_COLORS]. */
+/**
+ * A PiSpark server on the list. [color] picks its colour from [SERVER_COLORS]: the app's own, never the
+ * server's. [custom]: the person named it on this phone, so the server's own name doesn't replace it.
+ */
 @Serializable
 data class Server(
     val id: String,
     val name: String,
     val origin: String,
     val color: Int,
+    val custom: Boolean = false,
 )
 
 /**
@@ -56,7 +60,10 @@ class Store(
                 .map { it.color }
                 .toSet()
         val color = (0 until SERVER_COLORS).firstOrNull { it !in used } ?: (state.value.servers.size % SERVER_COLORS)
-        val server = Server(UUID.randomUUID().toString(), name.trim().ifEmpty { suggestedName(origin) }, origin, color)
+        // A name the person gave is theirs; the suggestion made from the address gives way to the server's own name.
+        val suggested = suggestedName(origin)
+        val given = name.trim().takeIf { it.isNotEmpty() && it != suggested }
+        val server = Server(UUID.randomUUID().toString(), given ?: suggested, origin, color, custom = given != null)
         change { it.copy(servers = it.servers + server) }
         return server
     }
@@ -67,6 +74,17 @@ class Store(
     ) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
+        change { saved -> saved.copy(servers = saved.servers.map { if (it.id == id) it.copy(name = trimmed, custom = true) else it }) }
+    }
+
+    /** The server said what it is called: its name is used unless the person named it here. */
+    fun nameFromServer(
+        id: String,
+        name: String,
+    ) {
+        val trimmed = name.trim()
+        val server = state.value.servers.find { it.id == id } ?: return
+        if (trimmed.isEmpty() || server.custom || server.name == trimmed) return
         change { saved -> saved.copy(servers = saved.servers.map { if (it.id == id) it.copy(name = trimmed) else it }) }
     }
 

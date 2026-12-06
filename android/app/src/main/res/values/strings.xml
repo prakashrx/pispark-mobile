@@ -29,4 +29,19 @@
     <string name="back_to_servers">Servers</string>
     <string name="update_available">Update available · %1$s</string>
     <string name="download_started">Downloading %1$s</string>
+    <string name="servers_label">Servers</string>
+    <string name="servers_all">All servers</string>
+    <string name="server_here">Here · %1$s</string>
+    <string name="server_asking">Asking…</string>
+    <string name="server_unreachable">Can\'t reach it</string>
+    <string name="server_working">Working</string>
+    <string name="server_quiet">Nothing needs you</string>
+    <plurals name="server_waiting">
+        <item quantity="one">%1$d waits for you</item>
+        <item quantity="other">%1$d wait for you</item>
+    </plurals>
+    <plurals name="server_failed">
+        <item quantity="one">A run didn\'t work</item>
+        <item quantity="other">%1$d runs didn\'t work</item>
+    </plurals>
 </resources>

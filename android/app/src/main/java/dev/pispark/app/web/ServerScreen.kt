@@ -63,13 +63,15 @@ private enum class Problem { Unreachable, Untrusted, Stopped }
 
 /**
  * One server's own PiSpark web UI, filling the screen between the system bars and above the keyboard.
- * Back goes back in the page, then to the server list.
+ * Back goes back in the page, then to the server list. What the page tells the app over the host contract
+ * goes to [onHeard].
  */
 @Composable
 fun ServerScreen(
     server: Server,
     start: String,
     onClose: () -> Unit,
+    onHeard: (FromPage) -> Unit = {},
 ) {
     val context = LocalContext.current
     var problem by remember(server.id) { mutableStateOf<Problem?>(null) }
@@ -94,6 +96,7 @@ fun ServerScreen(
         }
     }
 
+    val heard by rememberUpdatedState(onHeard)
     val webView =
         remember(server.id, attempt) {
             serverWebView(
@@ -102,7 +105,10 @@ fun ServerScreen(
                 onProblem = { problem = it },
                 onPageColor = { pageColor = it },
                 onPickFiles = { callback, intent -> pickFiles(callback, intent) },
-            ).apply { loadUrl(if (attempt == 0) start else "${server.origin}/") }
+            ).apply {
+                attachHost(this, server.origin) { heard(it) }
+                loadUrl(if (attempt == 0) start else "${server.origin}/")
+            }
         }
     DisposableEffect(webView) { onDispose { webView.destroy() } }
     // The page's theme may have changed while the app was away. Leaving it saves cookies to disk: the WebView

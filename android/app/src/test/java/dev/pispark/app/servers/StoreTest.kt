@@ -92,4 +92,35 @@ class StoreTest {
                 .name,
         )
     }
+
+    @Test
+    fun takesTheServersOwnNameUnlessThePersonNamedIt() {
+        val store = Store(file())
+        // The add dialog fills in a name made from the address; that one is not the person's.
+        val plain =
+            store.add(
+                suggestedName("https://prakash-desktop.tail1a468.ts.net:3400"),
+                "https://prakash-desktop.tail1a468.ts.net:3400",
+            )
+        val named = store.add("Work laptop", "https://laptop.tail1a468.ts.net")
+        store.nameFromServer(plain.id, " Hydrogen ")
+        store.nameFromServer(named.id, "PRAKASH-LAPTOP")
+        assertEquals(
+            listOf("Hydrogen", "Work laptop"),
+            store.saved.value.servers
+                .map { it.name },
+        )
+
+        // Renamed here, it keeps the person's name; an empty name from the server changes nothing.
+        store.rename(plain.id, "Home")
+        store.nameFromServer(plain.id, "Hydrogen")
+        store.nameFromServer(plain.id, " ")
+        assertEquals(
+            "Home",
+            Store(file())
+                .saved.value.servers
+                .first()
+                .name,
+        )
+    }
 }
