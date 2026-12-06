@@ -40,6 +40,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -123,7 +124,9 @@ fun ServerScreen(
     SystemBarIcons(background)
     Surface(Modifier.fillMaxSize(), color = background) {
         Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
-            AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
+            // A view is made once per WebView: switching servers or retrying makes a new WebView, and without
+            // the key the screen would keep the old one, which is destroyed, and look frozen.
+            key(webView) { AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize()) }
             problem?.let {
                 ProblemScreen(server.name, it, onRetry = {
                     problem = null

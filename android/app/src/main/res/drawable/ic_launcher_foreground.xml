@@ -1,15 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- PiSpark's bolt (apps/web/public/favicon.svg in PiSpark), centred in the adaptive icon's safe zone. -->
+<!--
+  PiSpark's mark (pispark-mark.svg in the design repo, the same as PiSpark's favicon): the white pi and the
+  gold spark, scaled so they stay inside the adaptive icon's 66 dp safe circle.
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <group
-        android:translateX="22"
-        android:translateY="22">
-        <path
-            android:fillColor="#182219"
-            android:pathData="M36,10L16,36h14l-2,18 20,-26H34z" />
+        android:scaleX="0.66"
+        android:scaleY="0.66"
+        android:translateX="21"
+        android:translateY="21">
+        <group
+            android:translateX="-4"
+            android:translateY="3">
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M25.5,30h35a5.5,5.5 0,0 1,0 11h-35a5.5,5.5 0,0 1,0 -11z" />
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M31,35.5a5.5,5.5 0,0 1,11 0v33a5.5,5.5 0,0 1,-11 0z" />
+            <path
+                android:pathData="M55,35.5Q55,62 66,74"
+                android:strokeWidth="11"
+                android:strokeColor="#FFFFFF"
+                android:strokeLineCap="round" />
+            <path
+                android:fillColor="#FFE27A"
+                android:pathData="M77,16Q79.52,25.48 89,28Q79.52,30.52 77,40Q74.48,30.52 65,28Q74.48,25.48 77,16Z" />
+        </group>
     </group>
 </vector>
