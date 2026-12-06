@@ -1,0 +1,62 @@
+package dev.pispark.app.web
+
+import dev.pispark.app.servers.parseServerNow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HostBridgeTest {
+    @Test
+    fun readsWhatThePageSays() {
+        assertEquals(FromPage.Hello, fromPage("""{"v":1,"type":"hello","app":"pispark","version":"0.10.2"}"""))
+        assertEquals(
+            FromPage.Identity("Hydrogen", "0.10.2", null),
+            fromPage("""{"v":1,"type":"identity","name":" Hydrogen ","version":"0.10.2"}"""),
+        )
+        val now =
+            fromPage(
+                """{"v":1,"type":"now","waiting":1,"failed":0,"live":true,"items":[{"key":"a","kind":"waiting","title":"Fix login",""" +
+                    """"detail":"Postgres or SQLite?","route":"#/s/a","extra":1}]}""",
+            ) as FromPage.Now
+        assertEquals(1, now.now.waiting)
+        assertTrue(now.now.live)
+        assertEquals(
+            "#/s/a",
+            now.now.items
+                .single()
+                .route,
+        )
+        assertEquals(FromPage.Where("#/s/a"), fromPage("""{"v":1,"type":"where","route":"#/s/a","title":"Fix login"}"""))
+        assertEquals(FromPage.Places, fromPage("""{"v":1,"type":"places"}"""))
+    }
+
+    @Test
+    fun ignoresWhatItDoesNotKnow() {
+        listOf(
+            """{"v":2,"type":"hello"}""",
+            """{"v":"1","type":"hello"}""",
+            """{"v":1,"type":"eval","code":"x"}""",
+            """{"v":1,"type":"identity","name":""}""",
+            """{"v":1,"type":"where","route":"https://elsewhere.example/"}""",
+            """{"v":1,"type":"now","waiting":"many"}""",
+            """[1,2]""",
+            "not json",
+            "x".repeat(17 * 1024),
+        ).forEach { assertNull(it, fromPage(it)) }
+    }
+
+    @Test
+    fun answersWhoItIsAndThatItShowsItsServers() {
+        assertEquals("""{"v":1,"type":"host","name":"PiSpark for Android","version":"0.1.9","can":["places"]}""", hostAnswer("0.1.9"))
+    }
+
+    @Test
+    fun readsAServersNowOnlyWhenItIsThisContract() {
+        val answer = parseServerNow("""{"v":1,"name":"Hydrogen","version":"0.10.2","waiting":2,"failed":0,"live":false,"items":[]}""")
+        assertEquals("Hydrogen", answer?.name)
+        assertEquals(2, answer?.now?.waiting)
+        assertNull(parseServerNow("""{"v":2,"name":"Hydrogen"}"""))
+        assertNull(parseServerNow("<html>"))
+    }
+}

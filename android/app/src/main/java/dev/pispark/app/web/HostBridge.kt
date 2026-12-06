@@ -1,0 +1,151 @@
+package dev.pispark.app.web
+
+import android.net.Uri
+import android.webkit.WebView
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import dev.pispark.app.BuildConfig
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+
+/**
+ * The app's side of PiSpark's host contract (PiSpark's `contract/host-bridge.ts`). The page gets one object,
+ * `pisparkHost`, and only on its server's own origin, in the main frame: no general JavaScript bridge.
+ * The page says hello; the app answers who it is and that it can show its servers; the page then tells the
+ * app its name, Now and the screen on view. A server without the contract (an older PiSpark) never says
+ * hello, and the app works as before.
+ */
+const val HOST_CONTRACT = 1
+private const val MESSAGE_MAX = 16 * 1024
+
+/** One line of a server's Now. */
+@Serializable
+data class NowLine(
+    val key: String,
+    val kind: String,
+    val title: String,
+    val detail: String,
+    val source: String? = null,
+    val route: String? = null,
+)
+
+/** What a server's mark shows, and the first lines of its Now. */
+@Serializable
+data class NowState(
+    val waiting: Int = 0,
+    val failed: Int = 0,
+    val live: Boolean = false,
+    val items: List<NowLine> = emptyList(),
+)
+
+/** What a server's page tells the app. */
+sealed interface FromPage {
+    data object Hello : FromPage
+
+    data class Identity(
+        val name: String,
+        val version: String,
+        val update: String?,
+    ) : FromPage
+
+    data class Now(
+        val now: NowState,
+    ) : FromPage
+
+    data class Where(
+        val route: String,
+    ) : FromPage
+
+    /** The person pressed the server's name: show the servers. */
+    data object Places : FromPage
+}
+
+private val json = Json { ignoreUnknownKeys = true }
+
+/** A message from the page, or null: too large, not JSON, another version, or a type the app doesn't know. */
+fun fromPage(text: String): FromPage? {
+    if (text.length > MESSAGE_MAX) return null
+    val message =
+        try {
+            json.parseToJsonElement(text).jsonObject
+        } catch (_: Exception) {
+            return null
+        }
+    return try {
+        if ((message["v"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull != HOST_CONTRACT) return null
+        when (message.string("type")) {
+            "hello" -> {
+                FromPage.Hello
+            }
+
+            "identity" -> {
+                val name = message.string("name")?.trim()?.takeIf { it.isNotEmpty() && it.length <= 80 } ?: return null
+                FromPage.Identity(name, message.string("version").orEmpty().take(40), message.string("update")?.take(40))
+            }
+
+            "now" -> {
+                FromPage.Now(json.decodeFromJsonElement<NowState>(message))
+            }
+
+            "where" -> {
+                message.string("route")?.takeIf { it.startsWith("#/") && it.length <= 512 }?.let { FromPage.Where(it) }
+            }
+
+            "places" -> {
+                FromPage.Places
+            }
+
+            else -> {
+                null
+            }
+        }
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+/** The app's answer to hello: who it is, and that it shows its own list of servers. */
+fun hostAnswer(version: String = BuildConfig.VERSION_NAME): String =
+    buildJsonObject {
+        put("v", HOST_CONTRACT)
+        put("type", "host")
+        put("name", "PiSpark for Android")
+        put("version", version)
+        putJsonArray("can") { add(JsonPrimitive("places")) }
+    }.toString()
+
+/**
+ * Lets the page at [origin] talk to the app, before it loads. Messages from any other origin, or from a
+ * frame inside the page, are dropped. Without WebView support for it, the page simply has no host.
+ */
+fun attachHost(
+    webView: WebView,
+    origin: String,
+    onMessage: (FromPage) -> Unit,
+) {
+    if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+    WebViewCompat.addWebMessageListener(webView, "pisparkHost", setOf(origin)) {
+        _: WebView,
+        message: WebMessageCompat,
+        source: Uri,
+        isMainFrame: Boolean,
+        reply: JavaScriptReplyProxy,
+        ->
+        if (!isMainFrame || "${source.scheme}://${source.authority}" != origin) return@addWebMessageListener
+        val heard = message.data?.let(::fromPage) ?: return@addWebMessageListener
+        if (heard == FromPage.Hello) reply.postMessage(hostAnswer())
+        onMessage(heard)
+    }
+}

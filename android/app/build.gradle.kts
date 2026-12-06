@@ -80,6 +80,7 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.biometric)
+    implementation(libs.webkit)
     implementation(libs.serialization.json)
 
     testImplementation(libs.junit)
