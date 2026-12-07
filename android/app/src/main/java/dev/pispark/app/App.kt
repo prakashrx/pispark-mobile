@@ -33,7 +33,6 @@ import dev.pispark.app.servers.EdgeHandles
 import dev.pispark.app.servers.EdgeSwitch
 import dev.pispark.app.servers.Home
 import dev.pispark.app.servers.Server
-import dev.pispark.app.servers.ServerSheet
 import dev.pispark.app.servers.ServerState
 import dev.pispark.app.servers.Store
 import dev.pispark.app.servers.fetchNow
@@ -59,7 +58,7 @@ private const val KEPT = 3
 /**
  * The app opens on the server used last; without one, on all servers (or, with none yet, the first run).
  * The servers opened lately stay loaded behind the one on screen. Pressing the server's name in PiSpark
- * opens the sheet of servers; the lock covers everything.
+ * goes to all servers; the lock covers everything.
  */
 @Composable
 fun App(
@@ -78,7 +77,6 @@ fun App(
     // A screen to show in a server already loaded (a tap on all servers): its page opens it.
     var goes by remember { mutableStateOf(mapOf<String, String>()) }
     var scanned by remember { mutableStateOf<PairingLink?>(null) }
-    var sheet by remember { mutableStateOf(false) }
     // What each server last said (its Now) and the screen it was on; kept while the app runs.
     var states by remember { mutableStateOf(mapOf<String, ServerState>()) }
     var where by remember { mutableStateOf(mapOf<String, String>()) }
@@ -127,8 +125,8 @@ fun App(
         store.setLast(null)
     }
 
-    // Servers not on screen are asked how they stand when all servers or the sheet show; the one on screen speaks for itself.
-    val asking = (open == null && page == Page.Home) || sheet
+    // Servers not on screen are asked how they stand while all servers show; the one on screen speaks for itself.
+    val asking = open == null && page == Page.Home
     LaunchedEffect(asking, servers.size) {
         if (!asking) return@LaunchedEffect
         servers.filter { it.id != openId }.forEach { server ->
@@ -136,7 +134,8 @@ fun App(
             scope.launch {
                 val answer = fetchNow(server.origin)
                 answer?.let { store.nameFromServer(server.id, it.name) }
-                states = states + (server.id to (answer?.let { ServerState.Known(it.now) } ?: ServerState.Unreachable))
+                states =
+                    states + (server.id to (answer?.let { ServerState.Known(it.now, it.version, it.update) } ?: ServerState.Unreachable))
             }
         }
     }
@@ -188,7 +187,9 @@ fun App(
                                 }
 
                                 is FromPage.Now -> {
-                                    states = states + (id to ServerState.Known(message.now))
+                                    // The page says how it stands; what it runs is still what it last said.
+                                    val known = states[id] as? ServerState.Known
+                                    states = states + (id to ServerState.Known(message.now, known?.version.orEmpty(), known?.update))
                                 }
 
                                 is FromPage.Where -> {
@@ -201,7 +202,7 @@ fun App(
                                 FromPage.Places,
 
                                 -> {
-                                    if (visible) sheet = true
+                                    if (visible) home()
                                 }
 
                                 FromPage.Hello -> {}
@@ -212,7 +213,7 @@ fun App(
             }
         }
         coming?.takeIf { it.id !in kept }?.let { ComingIn(it, states[it.id], switch) }
-        if (open != null && servers.size >= 2 && !sheet) {
+        if (open != null && servers.size >= 2) {
             EdgeHandles(switch, servers, current, onSwitch = { show(it) })
         }
         if (open == null) {
@@ -233,6 +234,7 @@ fun App(
                                 onUpdate = startUpdate,
                                 store = store,
                                 offer = !saved.notify.on && !saved.notify.offered,
+                                notify = saved.notify,
                             )
                         }
                     }
@@ -259,7 +261,6 @@ fun App(
                     Page.Settings -> {
                         SettingsPage(
                             notify = saved.notify,
-                            servers = servers,
                             onNotify = store::setNotify,
                             lock = saved.lock.takeIf { lock.available() },
                             onLock = store::setLock,
@@ -284,24 +285,6 @@ fun App(
                     show(server)
                 },
                 onDismiss = { scanned = null },
-            )
-        }
-        if (sheet && open != null) {
-            ServerSheet(
-                servers = servers,
-                current = open.id,
-                states = states,
-                update = update,
-                onPick = { server ->
-                    sheet = false
-                    show(server)
-                },
-                onAll = {
-                    sheet = false
-                    home()
-                },
-                onUpdate = startUpdate,
-                onDismiss = { sheet = false },
             )
         }
         if (lock.locked) {

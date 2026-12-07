@@ -20,6 +20,9 @@ private const val FOR_YOU = "for-you"
 private const val CONNECTION = "connection"
 private const val GROUP = "dev.pispark.app.NOW"
 const val ONGOING_ID = 1
+
+/** PiSpark's words for a session still at work (its STATE_WORDS), until servers say a line's state outright. */
+private val BUSY = setOf("Working", "Opening", "Stopping", "Queued")
 private const val SUMMARY_ID = 2
 
 /**
@@ -34,7 +37,7 @@ class Notifier(
 
     /** What each server's told lines are now, and the ones shown (or swiped away) so far. */
     private val lines = mutableMapOf<String, Pair<Server, List<NowLine>>>()
-    private val shown = mutableMapOf<String, Set<String>>()
+    private val shown = mutableMapOf<String, Map<String, String>>()
 
     /** Every line of each server's Now last heard, told or not: a finished session is told only when it is new. */
     private val heard = mutableMapOf<String, Set<String>>()
@@ -76,16 +79,30 @@ class Notifier(
         val before = shown[server.id].orEmpty()
         // Sessions that finished before the app was listening (or before finished ones were told) stay quiet.
         val earlier = heard[server.id]
+        // A session still at work is not finished yet: it is told once it stops, with how it ended.
         val told =
             now.filter { line ->
                 notify.tells(line.kind) &&
-                    (line.kind != "away" || line.key in before || (earlier != null && line.key !in earlier))
+                    (line.kind != "away" || (line.detail !in BUSY && (line.key in before || (earlier != null && line.key !in earlier))))
             }
-        heard[server.id] = now.map { it.key }.toSet()
+        heard[server.id] = now.filter { it.detail !in BUSY || it.kind != "away" }.map { it.key }.toSet()
         val keys = told.map { it.key }.toSet()
-        (before - keys).forEach { manager.cancel(idOf(server, it)) }
-        told.filter { it.key !in before }.forEach { post(server, it) }
-        shown[server.id] = keys
+        (before.keys - keys).forEach { manager.cancel(idOf(server, it)) }
+        // New lines are told with a sound; a line whose words changed is shown again quietly.
+        told.forEach { line ->
+            when (before[line.key]) {
+                null -> {
+                    post(server, line, quiet = onScreen)
+                }
+
+                line.detail -> {}
+
+                else -> {
+                    post(server, line, quiet = true)
+                }
+            }
+        }
+        shown[server.id] = told.associate { it.key to it.detail }
         lines[server.id] = server to told
         summary()
     }
@@ -94,7 +111,7 @@ class Notifier(
     fun keep(servers: List<Server>) {
         val ids = servers.map { it.id }.toSet()
         (lines.keys - ids).forEach { id ->
-            shown[id].orEmpty().forEach { manager.cancel(idOf(lines.getValue(id).first, it)) }
+            shown[id].orEmpty().keys.forEach { manager.cancel(idOf(lines.getValue(id).first, it)) }
             lines.remove(id)
             shown.remove(id)
             heard.remove(id)
@@ -113,6 +130,7 @@ class Notifier(
     private fun post(
         server: Server,
         line: NowLine,
+        quiet: Boolean,
     ) {
         if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val id = idOf(server, line.key)
@@ -126,7 +144,7 @@ class Notifier(
                 .setStyle(NotificationCompat.BigTextStyle().bigText(line.detail))
                 .setGroup(GROUP)
                 .setAutoCancel(true)
-                .setSilent(onScreen)
+                .setSilent(quiet)
                 .setCategory(if (line.kind == "waiting") NotificationCompat.CATEGORY_MESSAGE else NotificationCompat.CATEGORY_STATUS)
                 .setContentIntent(open(Shortcut(server.id, line.route), id))
                 .build()

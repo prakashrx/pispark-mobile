@@ -75,7 +75,9 @@ fun Home(
     onUpdate: (Update) -> Unit,
     store: Store,
     offer: Boolean,
+    notify: Notify,
 ) {
+    var acting by remember { mutableStateOf<Server?>(null) }
     val turnOn = rememberTurnOn()
     var renaming by remember { mutableStateOf<Server?>(null) }
     var removing by remember { mutableStateOf<Server?>(null) }
@@ -120,10 +122,11 @@ fun Home(
                     ServerRow(
                         server,
                         state = states[server.id],
+                        muted = notify.on && server.id in notify.off,
                         last = server == servers.last(),
                         onOpen = { onOpen(server, null) },
-                        onRename = { renaming = server },
-                        onRemove = { removing = server },
+                        onUpdate = { onOpen(server, ServerPage.ABOUT) },
+                        onActions = { acting = server },
                     )
                 }
             }
@@ -135,6 +138,18 @@ fun Home(
         }
     }
 
+    acting?.let { server ->
+        ServerActions(
+            server,
+            state = states[server.id],
+            muted = if (notify.on) server.id in notify.off else null,
+            onPage = { route -> onOpen(server, route) },
+            onMute = { mute -> store.setNotify { it.copy(off = if (mute) it.off + server.id else it.off - server.id) } },
+            onRename = { renaming = server },
+            onRemove = { removing = server },
+            onDismiss = { acting = null },
+        )
+    }
     renaming?.let { server ->
         NameDialog(server.name, onSave = {
             store.rename(server.id, it)
@@ -196,17 +211,23 @@ private fun NeedLine(
 private fun ServerRow(
     server: Server,
     state: ServerState?,
+    muted: Boolean,
     last: Boolean,
     onOpen: () -> Unit,
-    onRename: () -> Unit,
-    onRemove: () -> Unit,
+    onUpdate: () -> Unit,
+    onActions: () -> Unit,
 ) {
-    var menu by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     val (words, color) = describe(state)
-    val rename = stringResource(R.string.server_rename)
-    val remove = stringResource(R.string.server_remove)
+    val known = state as? ServerState.Known
+    val more = stringResource(R.string.server_more)
     val unreachable = state == ServerState.Unreachable
+    // What it runs, small and muted after how it stands, so different versions are easy to spot.
+    val after =
+        listOfNotNull(
+            known?.version?.takeIf { it.isNotEmpty() },
+            stringResource(R.string.server_muted).takeIf { muted },
+        )
     Box {
         Row(
             Modifier
@@ -214,16 +235,11 @@ private fun ServerRow(
                 .heightIn(min = 64.dp)
                 .combinedClickable(onClick = onOpen, onLongClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    menu = true
+                    onActions()
                 })
-                // A long-press isn't the only way: screen readers offer the same two actions.
-                .semantics {
-                    customActions =
-                        listOf(
-                            CustomAccessibilityAction(rename) { onRename().let { true } },
-                            CustomAccessibilityAction(remove) { onRemove().let { true } },
-                        )
-                }.padding(vertical = 12.dp),
+                // A long-press isn't the only way: screen readers offer the same actions.
+                .semantics { customActions = listOf(CustomAccessibilityAction(more) { onActions().let { true } }) }
+                .padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -236,23 +252,27 @@ private fun ServerRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    words,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = color ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row {
+                    Text(
+                        words,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = color ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (after.isNotEmpty()) {
+                        Text(
+                            after.joinToString(" · ", prefix = " · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.outline,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text(rename) }, onClick = {
-                    menu = false
-                    onRename()
-                })
-                DropdownMenuItem(text = { Text(remove) }, onClick = {
-                    menu = false
-                    onRemove()
-                })
+            known?.update?.let {
+                TextButton(onClick = onUpdate) { Text(stringResource(R.string.server_update_short)) }
             }
         }
         if (!last) HorizontalDivider(Modifier.align(Alignment.BottomStart), color = MaterialTheme.colorScheme.outlineVariant)
