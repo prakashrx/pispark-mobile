@@ -25,14 +25,38 @@ data class Server(
 )
 
 /**
- * Everything the app keeps: the servers, the one open [last] (the app opens on it), and whether it locks.
- * Nothing secret: sign-ins are the WebView's cookies.
+ * Notifications: [on] (they come at once, over a connection to each server), which kinds, and the servers
+ * left out. [offered]: Home has asked once, so it doesn't ask again.
+ */
+@Serializable
+data class Notify(
+    val on: Boolean = false,
+    val offered: Boolean = false,
+    val waiting: Boolean = true,
+    val failed: Boolean = true,
+    val finished: Boolean = false,
+    val off: Set<String> = emptySet(),
+) {
+    /** Whether a line of Now of this kind (PiSpark's `waiting`, `failed`, `away`) is told. */
+    fun tells(kind: String) =
+        when (kind) {
+            "waiting" -> waiting
+            "failed" -> failed
+            "away" -> finished
+            else -> false
+        }
+}
+
+/**
+ * Everything the app keeps: the servers, the one open [last] (the app opens on it), whether it locks, and
+ * notifications. Nothing secret: sign-ins are the WebView's cookies.
  */
 @Serializable
 data class Saved(
     val servers: List<Server> = emptyList(),
     val last: String? = null,
     val lock: Boolean = true,
+    val notify: Notify = Notify(),
 )
 
 /** How many colours servers take turns with (the palette itself is in the UI). */
@@ -90,12 +114,18 @@ class Store(
 
     fun remove(id: String) =
         change { saved ->
-            saved.copy(servers = saved.servers.filterNot { it.id == id }, last = saved.last.takeUnless { it == id })
+            saved.copy(
+                servers = saved.servers.filterNot { it.id == id },
+                last = saved.last.takeUnless { it == id },
+                notify = saved.notify.copy(off = saved.notify.off - id),
+            )
         }
 
     fun setLast(id: String?) = change { it.copy(last = id) }
 
     fun setLock(on: Boolean) = change { it.copy(lock = on) }
+
+    fun setNotify(edit: (Notify) -> Notify) = change { it.copy(notify = edit(it.notify)) }
 
     private fun change(edit: (Saved) -> Saved) {
         state.update(edit)

@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.pispark.app.R
+import dev.pispark.app.notify.rememberTurnOn
 import dev.pispark.app.ui.IconAction
 import dev.pispark.app.ui.Mark
 import dev.pispark.app.ui.SectionLabel
@@ -73,7 +74,9 @@ fun Home(
     onSettings: () -> Unit,
     onUpdate: (Update) -> Unit,
     store: Store,
+    offer: Boolean,
 ) {
+    val turnOn = rememberTurnOn()
     var renaming by remember { mutableStateOf<Server?>(null) }
     var removing by remember { mutableStateOf<Server?>(null) }
     val allNeeds =
@@ -100,6 +103,9 @@ fun Home(
                         style = MaterialTheme.typography.headlineMedium,
                         modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
                     )
+                }
+                if (offer) {
+                    item { NotifyOffer(onOn = turnOn, onLater = { store.setNotify { it.copy(offered = true) } }) }
                 }
                 if (needs.isNotEmpty()) {
                     item { SectionLabel(stringResource(R.string.needs_you), end = allNeeds.size.toString()) }
@@ -274,4 +280,23 @@ private fun NameDialog(
         confirmButton = { TextButton(onClick = { onSave(name) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.save)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/** Asked once, where it matters: whether to be told when a session needs the person. Settings keep it after. */
+@Composable
+private fun NotifyOffer(
+    onOn: () -> Unit,
+    onLater: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.notify_offer),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onOn) { Text(stringResource(R.string.notify_offer_on)) }
+        TextButton(onClick = onLater) {
+            Text(stringResource(R.string.notify_offer_later), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }

@@ -1,0 +1,184 @@
+package dev.pispark.app.notify
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.pm.PackageManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import dev.pispark.app.R
+import dev.pispark.app.onScreen
+import dev.pispark.app.servers.Notify
+import dev.pispark.app.servers.Server
+import dev.pispark.app.ui.Shortcut
+import dev.pispark.app.ui.openIntent
+import dev.pispark.app.web.NowLine
+
+private const val FOR_YOU = "for-you"
+private const val CONNECTION = "connection"
+private const val GROUP = "dev.pispark.app.NOW"
+const val ONGOING_ID = 1
+private const val SUMMARY_ID = 2
+
+/**
+ * The notifications: one for each line of Now that is told, grouped into one entry in the tray, and the quiet
+ * "connected" one Android asks of an app that stays connected. A line makes a sound once, when it is new; it
+ * goes when it leaves the server's Now (answered or seen anywhere), and stays gone when swiped away.
+ */
+class Notifier(
+    private val context: Context,
+) {
+    private val manager = NotificationManagerCompat.from(context)
+
+    /** What each server's told lines are now, and the ones shown (or swiped away) so far. */
+    private val lines = mutableMapOf<String, Pair<Server, List<NowLine>>>()
+    private val shown = mutableMapOf<String, Set<String>>()
+
+    /** Every line of each server's Now last heard, told or not: a finished session is told only when it is new. */
+    private val heard = mutableMapOf<String, Set<String>>()
+
+    init {
+        val system = context.getSystemService(NotificationManager::class.java)
+        system.createNotificationChannel(
+            NotificationChannel(FOR_YOU, context.getString(R.string.channel_for_you), NotificationManager.IMPORTANCE_HIGH),
+        )
+        system.createNotificationChannel(
+            NotificationChannel(CONNECTION, context.getString(R.string.channel_connection), NotificationManager.IMPORTANCE_MIN),
+        )
+    }
+
+    /** The quiet notification of the connection: how many servers are reached. */
+    fun ongoing(
+        reached: Int,
+        of: Int,
+    ) = NotificationCompat
+        .Builder(context, CONNECTION)
+        .setSmallIcon(R.drawable.ic_notify)
+        .setContentTitle(
+            if (reached == of) {
+                context.resources.getQuantityString(R.plurals.connected, of, of)
+            } else {
+                context.resources.getQuantityString(R.plurals.connected_some, of, reached, of)
+            },
+        ).setOngoing(true)
+        .setSilent(true)
+        .setContentIntent(open(Shortcut("", null), ONGOING_ID))
+        .build()
+
+    /** A server's Now, heard again: new lines are told, lines gone are taken away. */
+    fun update(
+        server: Server,
+        now: List<NowLine>,
+        notify: Notify,
+    ) {
+        val before = shown[server.id].orEmpty()
+        // Sessions that finished before the app was listening (or before finished ones were told) stay quiet.
+        val earlier = heard[server.id]
+        val told =
+            now.filter { line ->
+                notify.tells(line.kind) &&
+                    (line.kind != "away" || line.key in before || (earlier != null && line.key !in earlier))
+            }
+        heard[server.id] = now.map { it.key }.toSet()
+        val keys = told.map { it.key }.toSet()
+        (before - keys).forEach { manager.cancel(idOf(server, it)) }
+        told.filter { it.key !in before }.forEach { post(server, it) }
+        shown[server.id] = keys
+        lines[server.id] = server to told
+        summary()
+    }
+
+    /** Only these servers are told about now: the others' lines go. */
+    fun keep(servers: List<Server>) {
+        val ids = servers.map { it.id }.toSet()
+        (lines.keys - ids).forEach { id ->
+            shown[id].orEmpty().forEach { manager.cancel(idOf(lines.getValue(id).first, it)) }
+            lines.remove(id)
+            shown.remove(id)
+            heard.remove(id)
+        }
+        summary()
+    }
+
+    /** Notifications are off: everything goes. */
+    fun clear() {
+        manager.cancelAll()
+        lines.clear()
+        shown.clear()
+        heard.clear()
+    }
+
+    private fun post(
+        server: Server,
+        line: NowLine,
+    ) {
+        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val id = idOf(server, line.key)
+        val notification =
+            NotificationCompat
+                .Builder(context, FOR_YOU)
+                .setSmallIcon(R.drawable.ic_notify)
+                .setContentTitle(line.title)
+                .setContentText(line.detail)
+                .setSubText(server.name)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(line.detail))
+                .setGroup(GROUP)
+                .setAutoCancel(true)
+                .setSilent(onScreen)
+                .setCategory(if (line.kind == "waiting") NotificationCompat.CATEGORY_MESSAGE else NotificationCompat.CATEGORY_STATUS)
+                .setContentIntent(open(Shortcut(server.id, line.route), id))
+                .build()
+        manager.notify(id, notification)
+    }
+
+    /** The group's one entry: how many things are for the person, and the first lines. */
+    private fun summary() {
+        val all = lines.values.flatMap { (server, told) -> told.map { server to it } }
+        if (all.isEmpty()) return manager.cancel(SUMMARY_ID)
+        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val count = context.resources.getQuantityString(R.plurals.for_you, all.size, all.size)
+        val style = NotificationCompat.InboxStyle().setSummaryText(count)
+        all.take(5).forEach { (server, line) -> style.addLine("${line.title} · ${line.detail} · ${server.name}") }
+        val notification =
+            NotificationCompat
+                .Builder(context, FOR_YOU)
+                .setSmallIcon(R.drawable.ic_notify)
+                .setContentTitle(count)
+                .setStyle(style)
+                .setGroup(GROUP)
+                .setGroupSummary(true)
+                .setSilent(true)
+                .setAutoCancel(true)
+                .setContentIntent(open(Shortcut("", null), SUMMARY_ID))
+                .build()
+        manager.notify(SUMMARY_ID, notification)
+    }
+
+    private fun open(
+        shortcut: Shortcut,
+        id: Int,
+    ): PendingIntent =
+        PendingIntent.getActivity(
+            context,
+            id,
+            openIntent(context, shortcut),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+    /** Shows the connection's notification again, with how many servers are reached. */
+    fun showOngoing(
+        reached: Int,
+        of: Int,
+    ) {
+        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        manager.notify(ONGOING_ID, ongoing(reached, of))
+    }
+}
+
+/** A line's notification id: the same line always has the same one, apart from the ongoing and summary ids. */
+private fun idOf(
+    server: Server,
+    key: String,
+) = ("${server.id}\n$key".hashCode() and 0x7fffffff).coerceAtLeast(SUMMARY_ID + 1)

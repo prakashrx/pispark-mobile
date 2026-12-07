@@ -25,7 +25,8 @@ fun shortcutOf(intent: Intent?): Shortcut? {
     return Shortcut(server, intent.getStringExtra(ROUTE)?.takeIf { it.startsWith("#/") && it.length <= 512 })
 }
 
-private fun intentFor(
+/** Opens the app on a server, and on one of its screens (a shortcut, a notification). */
+fun openIntent(
     context: Context,
     shortcut: Shortcut,
 ) = Intent(context, MainActivity::class.java)
@@ -53,7 +54,7 @@ fun publishShortcuts(
                 .setShortLabel(title.take(24))
                 .setLongLabel(context.getString(R.string.shortcut_last, title, server.name).take(48))
                 .setIcon(IconCompat.createWithResource(context, R.drawable.shortcut_last))
-                .setIntent(intentFor(context, Shortcut(server.id, route)))
+                .setIntent(openIntent(context, Shortcut(server.id, route)))
                 .setRank(0)
                 .build()
         }
@@ -63,7 +64,7 @@ fun publishShortcuts(
                 .Builder(context, "server:${server.id}")
                 .setShortLabel(server.name.take(24))
                 .setIcon(icon)
-                .setIntent(intentFor(context, Shortcut(server.id, null)))
+                .setIntent(openIntent(context, Shortcut(server.id, null)))
                 .setRank(index + 1)
                 .build()
         }
