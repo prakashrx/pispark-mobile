@@ -27,6 +27,8 @@ import dev.pispark.app.R
 import dev.pispark.app.ui.SystemBarIcons
 import dev.pispark.app.ui.TopBar
 import dev.pispark.app.updates.Update
+import dev.pispark.app.updates.Updating
+import dev.pispark.app.updates.updateLabel
 
 /** The app's own few settings: the lock, and which version this is (with a newer one when there is). */
 @Composable
@@ -34,6 +36,7 @@ fun SettingsPage(
     lock: Boolean?,
     onLock: (Boolean) -> Unit,
     update: Update?,
+    updating: Updating?,
     onUpdate: (Update) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -67,7 +70,7 @@ fun SettingsPage(
                     }
                     update?.let {
                         Text(
-                            stringResource(R.string.update_to, it.version),
+                            updateLabel(it, updating),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                         )

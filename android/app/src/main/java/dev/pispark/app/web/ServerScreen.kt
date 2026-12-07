@@ -75,6 +75,7 @@ fun ServerScreen(
     server: Server,
     start: String,
     visible: Boolean,
+    atHome: Boolean,
     onClose: () -> Unit,
     go: String? = null,
     onGone: () -> Unit = {},
@@ -131,7 +132,8 @@ fun ServerScreen(
         if (!page.open(route)) webView.loadUrl("${server.origin}/$route")
         onGone()
     }
-    BackHandler(enabled = visible) { if (problem == null && webView.canGoBack()) webView.goBack() else onClose() }
+    // Back goes back in the page until its home; from there it goes to all servers, not through every page before.
+    BackHandler(enabled = visible) { if (problem == null && !atHome && webView.canGoBack()) webView.goBack() else onClose() }
 
     val background = pageColor?.let(::Color) ?: MaterialTheme.colorScheme.background
     if (visible) SystemBarIcons(background)

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A shortcut on the app's icon: a quiet disc with a glyph, as Android's own shortcuts look. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#FFF4F4F5"
+        android:pathData="M24,24m-24,0a24,24 0,1 1,48 0a24,24 0,1 1,-48 0" />
+    <group
+        android:translateX="12"
+        android:translateY="12">
+        <path
+            android:pathData="M6,4h12a2,2 0,0 1,2,2v3a2,2 0,0 1,-2,2H6a2,2 0,0 1,-2,-2V6a2,2 0,0 1,2,-2z"
+            android:strokeWidth="1.8"
+            android:strokeColor="#FF3F3F46"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M6,13h12a2,2 0,0 1,2,2v3a2,2 0,0 1,-2,2H6a2,2 0,0 1,-2,-2v-3a2,2 0,0 1,2,-2z"
+            android:strokeWidth="1.8"
+            android:strokeColor="#FF3F3F46"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M8,7.5h0.01M8,16.5h0.01"
+            android:strokeWidth="1.8"
+            android:strokeColor="#FF3F3F46"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>
