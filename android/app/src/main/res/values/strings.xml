@@ -29,8 +29,13 @@
     <string name="settings">Settings</string>
     <string name="version">Version</string>
     <string name="update_to">Update to %1$s</string>
+    <string name="update_downloading">Downloading the update · %1$d%%</string>
+    <string name="update_installing">Confirm the update when Android asks</string>
+    <string name="update_not_installed">The update didn\'t install. Download it from the release page instead.</string>
+    <string name="update_failed">The update didn\'t download. Try again</string>
     <string name="lock_help">Asks when you come back after a minute away.</string>
     <string name="needs_you">Needs you</string>
+    <string name="shortcut_last">%1$s on %2$s</string>
     <string name="server_name">Name</string>
     <string name="server_rename">Rename</string>
     <string name="server_remove">Remove</string>

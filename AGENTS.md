@@ -19,8 +19,8 @@ android/app/src/main/java/dev/pispark/app/
   settings/         SettingsPage (the lock, the version)
   web/              ServerScreen (the WebView), HostBridge (host contract), Navigation (which links stay), Forget
   lock/             Lock (biometric prompt, when to ask), LockScreen
-  ui/               Theme (PiSpark's colours and Inter), shared parts, server colours, system-bar icons
-  updates/          Asks GitHub for a newer release (releases only)
+  ui/               Theme (PiSpark's colours and Inter), shared parts, app-icon shortcuts, server colours, system-bar icons
+  updates/          Asks GitHub for a newer release (releases only); Install hands its APK to Android's installer
 ```
 
 Rules that matter are plain functions with JVM unit tests (`parseAddress`, `parsePairingLink`, `readQr`, `navigationFor`, `Store`). Keep Android-free logic Android-free so it stays testable without a device.

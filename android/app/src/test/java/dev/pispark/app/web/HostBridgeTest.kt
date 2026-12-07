@@ -27,7 +27,7 @@ class HostBridgeTest {
                 .single()
                 .route,
         )
-        assertEquals(FromPage.Where("#/s/a"), fromPage("""{"v":1,"type":"where","route":"#/s/a","title":"Fix login"}"""))
+        assertEquals(FromPage.Where("#/s/a", "Fix login"), fromPage("""{"v":1,"type":"where","route":"#/s/a","title":"Fix login"}"""))
         assertEquals(FromPage.Places, fromPage("""{"v":1,"type":"places"}"""))
     }
 

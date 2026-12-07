@@ -1,7 +1,5 @@
 package dev.pispark.app
 
-import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -17,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.zIndex
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.pispark.app.lock.Lock
 import dev.pispark.app.lock.LockScreen
@@ -33,10 +30,16 @@ import dev.pispark.app.servers.ServerState
 import dev.pispark.app.servers.Store
 import dev.pispark.app.servers.fetchNow
 import dev.pispark.app.settings.SettingsPage
+import dev.pispark.app.ui.Shortcut
+import dev.pispark.app.ui.publishShortcuts
 import dev.pispark.app.updates.Update
+import dev.pispark.app.updates.Updating
 import dev.pispark.app.updates.checkForUpdate
+import dev.pispark.app.updates.installUpdate
 import dev.pispark.app.web.FromPage
 import dev.pispark.app.web.ServerScreen
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /** The app's own pages, shown when no server is open. */
@@ -54,6 +57,7 @@ private const val KEPT = 3
 fun App(
     store: Store,
     lock: Lock,
+    asked: MutableStateFlow<Shortcut?>,
 ) {
     val saved by store.saved.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -70,8 +74,14 @@ fun App(
     // What each server last said (its Now) and the screen it was on; kept while the app runs.
     var states by remember { mutableStateOf(mapOf<String, ServerState>()) }
     var where by remember { mutableStateOf(mapOf<String, String>()) }
+    // The screen on view last, for the app icon's "back to" shortcut: which server, its route and title.
+    var lastScreen by remember { mutableStateOf<Pair<String, Pair<String, String>>?>(null) }
     // Releases check for a newer release once per start; debug builds are installed by hand.
     var update by remember { mutableStateOf<Update?>(null) }
+    var updating by remember { mutableStateOf<Updating?>(null) }
+    val startUpdate: (Update) -> Unit = { found ->
+        scope.launch { installUpdate(context, found) { updating = it } }
+    }
     LaunchedEffect(Unit) { if (!BuildConfig.DEBUG) update = checkForUpdate(BuildConfig.VERSION_CODE) }
 
     val servers = saved.servers
@@ -114,6 +124,20 @@ fun App(
         }
     }
 
+    // A home-screen shortcut: go to its server, and its screen when it names one.
+    val shortcut by asked.collectAsStateWithLifecycle()
+    LaunchedEffect(shortcut, servers) {
+        val wanted = shortcut ?: return@LaunchedEffect
+        servers.find { it.id == wanted.server }?.let { show(it, route = wanted.route) }
+        asked.value = null
+    }
+    // The app icon's shortcuts follow the servers and the screen on view, a moment after it settles.
+    LaunchedEffect(servers, lastScreen) {
+        delay(2_000)
+        val last = lastScreen?.let { (id, screen) -> servers.find { it.id == id }?.let { it to screen } }
+        publishShortcuts(context, servers, last)
+    }
+
     Box(Modifier.fillMaxSize()) {
         kept.forEach { id ->
             val server = servers.first { it.id == id }
@@ -124,16 +148,34 @@ fun App(
                         server = server,
                         start = starts[id] ?: "${server.origin}/",
                         visible = visible,
+                        atHome = where[id] == "#/",
                         onClose = ::home,
                         go = goes[id],
                         onGone = { goes = goes - id },
                         onHeard = { message ->
                             when (message) {
-                                is FromPage.Identity -> store.nameFromServer(id, message.name)
-                                is FromPage.Now -> states = states + (id to ServerState.Known(message.now))
-                                is FromPage.Where -> where = where + (id to message.route)
-                                FromPage.Places -> if (visible) sheet = true
-                                FromPage.Hello -> Unit
+                                is FromPage.Identity -> {
+                                    store.nameFromServer(id, message.name)
+                                }
+
+                                is FromPage.Now -> {
+                                    states = states + (id to ServerState.Known(message.now))
+                                }
+
+                                is FromPage.Where -> {
+                                    where = where + (id to message.route)
+                                    if (visible && message.route != "#/" && message.title.isNotEmpty()) {
+                                        lastScreen = id to (message.route to message.title)
+                                    }
+                                }
+
+                                FromPage.Places,
+
+                                -> {
+                                    if (visible) sheet = true
+                                }
+
+                                FromPage.Hello -> {}
                             }
                         },
                     )
@@ -151,10 +193,11 @@ fun App(
                                 servers = servers,
                                 states = states,
                                 update = update,
+                                updating = updating,
                                 onOpen = { server, route -> show(server, route = route) },
                                 onAdd = { page = Page.Scan },
                                 onSettings = { page = Page.Settings },
-                                onUpdate = { download(context, it) },
+                                onUpdate = startUpdate,
                                 store = store,
                             )
                         }
@@ -184,7 +227,8 @@ fun App(
                             lock = saved.lock.takeIf { lock.available() },
                             onLock = store::setLock,
                             update = update,
-                            onUpdate = { download(context, it) },
+                            updating = updating,
+                            onUpdate = startUpdate,
                             onBack = { page = Page.Home },
                         )
                     }
@@ -219,7 +263,7 @@ fun App(
                     sheet = false
                     home()
                 },
-                onUpdate = { download(context, it) },
+                onUpdate = startUpdate,
                 onDismiss = { sheet = false },
             )
         }
@@ -228,8 +272,3 @@ fun App(
         }
     }
 }
-
-private fun download(
-    context: Context,
-    update: Update,
-) = context.startActivity(Intent(Intent.ACTION_VIEW, update.download.toUri()))

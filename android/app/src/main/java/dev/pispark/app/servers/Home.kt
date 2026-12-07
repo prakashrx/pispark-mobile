@@ -50,6 +50,8 @@ import dev.pispark.app.ui.SectionLabel
 import dev.pispark.app.ui.Signal
 import dev.pispark.app.ui.SystemBarIcons
 import dev.pispark.app.updates.Update
+import dev.pispark.app.updates.Updating
+import dev.pispark.app.updates.updateLabel
 import dev.pispark.app.web.NowLine
 import dev.pispark.app.web.forgetOrigin
 
@@ -65,6 +67,7 @@ fun Home(
     servers: List<Server>,
     states: Map<String, ServerState>,
     update: Update?,
+    updating: Updating?,
     onOpen: (Server, route: String?) -> Unit,
     onAdd: () -> Unit,
     onSettings: () -> Unit,
@@ -120,7 +123,7 @@ fun Home(
             }
             update?.let {
                 TextButton(onClick = { onUpdate(it) }, modifier = Modifier.align(Alignment.End).padding(end = 8.dp, bottom = 8.dp)) {
-                    Text(stringResource(R.string.update_to, it.version), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(updateLabel(it, updating), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

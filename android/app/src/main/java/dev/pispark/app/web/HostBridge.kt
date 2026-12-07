@@ -64,6 +64,7 @@ sealed interface FromPage {
 
     data class Where(
         val route: String,
+        val title: String = "",
     ) : FromPage
 
     /** The person pressed the server's name: show the servers. */
@@ -98,7 +99,16 @@ fun fromPage(text: String): FromPage? {
             }
 
             "where" -> {
-                message.string("route")?.takeIf { it.startsWith("#/") && it.length <= 512 }?.let { FromPage.Where(it) }
+                message.string("route")?.takeIf { it.startsWith("#/") && it.length <= 512 }?.let {
+                    FromPage.Where(
+                        it,
+                        message
+                            .string("title")
+                            .orEmpty()
+                            .trim()
+                            .take(120),
+                    )
+                }
             }
 
             "places" -> {

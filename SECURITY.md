@@ -10,7 +10,7 @@ The app is a container for PiSpark's web UI. What protects your PiSpark is PiSpa
 - **Pairing.** The camera is asked for only when you choose to scan, and only reads QR codes; a code that isn't a PiSpark pairing link is ignored. The app shows which server a code names and pairs only after you confirm, the way PiSpark's own pairing page does (`POST /api/remote/pair` with the one-time code); the sign-in cookie it answers with goes into the WebView's cookies for that server only.
 - **The lock** covers the screen until you unlock with your fingerprint or the phone's screen lock. It is a convenience against someone picking up an unlocked phone, not encryption.
 - **What the app keeps** (`saved.json` in its private storage): server names, addresses and colours, the one open last, and whether it locks. Nothing secret.
-- **Updates:** a release asks GitHub once per start whether a newer release exists (`api.github.com`, nothing about you or your servers is sent) and offers its download; it never installs anything itself. Debug builds don't ask.
+- **Updates:** a release asks GitHub once per start whether a newer release exists (`api.github.com`, nothing about you or your servers is sent) and offers it. Updating downloads that release's APK and hands it to Android's installer, which asks you to confirm and installs it only if it carries this app's signing key. Installing updates needs your one-time permission ("install unknown apps" for PiSpark). Debug builds don't ask.
 - **The app identifies itself** to the server by adding `PiSparkAndroid/<version>` to its user agent.
 
 ## In the repository
