@@ -89,7 +89,7 @@ fun ServerScreen(
     var pendingFiles by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     val chooser =
         rememberLauncherForActivityResult(StartActivityForResult()) { result ->
-            pendingFiles?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
+            pendingFiles?.onReceiveValue(chosenFiles(result.resultCode, result.data))
             pendingFiles = null
         }
     val pickFiles by rememberUpdatedState { callback: ValueCallback<Array<Uri>>, intent: Intent ->
@@ -212,7 +212,13 @@ private fun serverWebView(
                     view: WebView,
                     callback: ValueCallback<Array<Uri>>,
                     params: FileChooserParams,
-                ) = onPickFiles(callback, params.createIntent())
+                ) = onPickFiles(
+                    callback,
+                    // WebView's own intent leaves out "several" even when the page asks for it.
+                    params.createIntent().apply {
+                        if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    },
+                )
             }
         setDownloadListener { url, userAgent, disposition, mime, _ ->
             if (navigationFor(url, origin) == Navigation.InApp) download(context, url, userAgent, disposition, mime)
@@ -317,4 +323,14 @@ private fun download(
     CookieManager.getInstance().getCookie(url)?.let { request.addRequestHeader("Cookie", it) }
     context.getSystemService(DownloadManager::class.java).enqueue(request)
     Toast.makeText(context, context.getString(R.string.download_started, name), Toast.LENGTH_SHORT).show()
+}
+
+/** What the person picked: several files come as a list (`clipData`), which WebView's own reading misses. */
+private fun chosenFiles(
+    resultCode: Int,
+    data: Intent?,
+): Array<Uri>? {
+    val clip = data?.clipData
+    if (resultCode != android.app.Activity.RESULT_OK || clip == null) return WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+    return Array(clip.itemCount) { clip.getItemAt(it).uri }
 }

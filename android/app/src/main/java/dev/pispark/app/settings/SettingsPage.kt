@@ -37,7 +37,6 @@ import dev.pispark.app.notify.batteryAllowed
 import dev.pispark.app.notify.rememberTurnOn
 import dev.pispark.app.notify.stopNotifications
 import dev.pispark.app.servers.Notify
-import dev.pispark.app.servers.Server
 import dev.pispark.app.ui.SectionLabel
 import dev.pispark.app.ui.Signal
 import dev.pispark.app.ui.SystemBarIcons
@@ -50,7 +49,6 @@ import dev.pispark.app.updates.updateLabel
 @Composable
 fun SettingsPage(
     notify: Notify,
-    servers: List<Server>,
     onNotify: ((Notify) -> Notify) -> Unit,
     lock: Boolean?,
     onLock: (Boolean) -> Unit,
@@ -65,7 +63,7 @@ fun SettingsPage(
         Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
             TopBar(stringResource(R.string.settings), onBack = onBack)
             Column(Modifier.padding(horizontal = 20.dp).verticalScroll(rememberScrollState())) {
-                NotifySettings(notify, servers, onNotify)
+                NotifySettings(notify, onNotify)
                 lock?.let { on ->
                     Line(onClick = { onLock(!on) }) {
                         Column(Modifier.weight(1f)) {
@@ -101,11 +99,10 @@ fun SettingsPage(
     }
 }
 
-/** Notifications on or off; while on, whether Android may stop the app, what is told, and from which servers. */
+/** Notifications on or off; while on, whether Android may stop the app, and what is told. A server is muted from its own long press on Home. */
 @Composable
 private fun NotifySettings(
     notify: Notify,
-    servers: List<Server>,
     onNotify: ((Notify) -> Notify) -> Unit,
 ) {
     val context = LocalContext.current
@@ -155,14 +152,6 @@ private fun NotifySettings(
     Toggle(stringResource(R.string.notify_waiting), notify.waiting) { on -> onNotify { it.copy(waiting = on) } }
     Toggle(stringResource(R.string.notify_failed), notify.failed) { on -> onNotify { it.copy(failed = on) } }
     Toggle(stringResource(R.string.notify_finished), notify.finished) { on -> onNotify { it.copy(finished = on) } }
-    if (servers.size > 1) {
-        SectionLabel(stringResource(R.string.notify_servers))
-        servers.forEach { server ->
-            Toggle(server.name, server.id !in notify.off) { on ->
-                onNotify { it.copy(off = if (on) it.off - server.id else it.off + server.id) }
-            }
-        }
-    }
 }
 
 @Composable
