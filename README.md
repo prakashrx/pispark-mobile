@@ -6,6 +6,7 @@ A small Android app for [PiSpark](https://github.com/prakashrx/pispark): it show
 - **Pairs by scanning.** Point the camera at PiSpark's pairing code; the app asks "this one?" and pairs.
 - **Locks with your fingerprint** (or the phone's screen lock) when it opens, and when you come back after a minute away.
 - **Fits the phone.** The page sits between the system bars and above the keyboard; back goes back in the page to its home, then to your servers.
+- **Notifications, without Google or any service in between.** Turn them on (Home asks once, or Settings) and the app stays connected to your own servers, so a question waiting, a run that didn't finish or, if you like, a finished session reaches you at once, in one grouped entry; tap a line to open that session. Android shows a quiet "Connected" notice while it does, and asks once to let PiSpark run in the background so it isn't stopped. Each kind and each server has its own switch; Android's Do Not Disturb covers quiet hours.
 - **Switch servers with the edge handle:** drag the thin handle on either edge of the screen and the next server slides in, live; let go past halfway and you're there, where you left it. It shows once you have two servers.
 - **Shortcuts on the app icon:** long-press it for the screen you were on last and each of your servers.
 - **Says when a server can't be reached**, with Retry, instead of a blank page. A certificate the phone doesn't trust is refused.
@@ -15,7 +16,7 @@ Everything you see inside a server is that server's PiSpark, so every PiSpark up
 
 ## Install
 
-On your phone, open the [latest release](https://github.com/prakashrx/pispark-mobile/releases/latest) and tap the `.apk`. The first time, Android asks you to allow installs from your browser; turn it on, and confirm Play Protect if it asks. Later releases install over it and keep your servers. The app says on All servers and in its settings when a newer release is out, and updates itself from there: the first time, Android asks you to let PiSpark install updates, and it confirms each one.
+On your phone, open the [latest release](https://github.com/prakashrx/pispark-mobile/releases/latest) and tap the `.apk` there. (GitHub's download links last a few minutes, so a link saved or shared earlier can fail at 0 KB; tap it on the release page instead.) The first time, Android asks you to allow installs from your browser; turn it on, and confirm Play Protect if it asks. Later releases install over it and keep your servers. The app says on All servers and in its settings when a newer release is out, and updates itself from there: the first time, Android asks you to let PiSpark install updates, and it confirms each one.
 
 Every release is signed with the same key (certificate SHA-256 `69:80:F0:15:FB:E5:69:53:54:89:FB:3F:55:33:6B:D1:4F:B5:3A:7F:43:02:9D:C8:C5:33:72:1E:F8:35:0D:13`) and built by this repository's Release workflow: `gh attestation verify pispark-<version>.apk --repo prakashrx/pispark-mobile` checks a download.
 

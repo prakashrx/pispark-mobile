@@ -47,7 +47,11 @@ suspend fun installUpdate(
         return
     }
     onState(Updating.Downloading(0))
-    val apk = download(update.download, File(context.cacheDir, "update.apk")) { onState(Updating.Downloading(it)) }
+    // GitHub's download link is a short-lived redirect: a failed try gets a fresh one.
+    val into = File(context.cacheDir, "update.apk")
+    val apk =
+        download(update.download, into) { onState(Updating.Downloading(it)) }
+            ?: download(update.download, into) { onState(Updating.Downloading(it)) }
     if (apk == null) return onState(Updating.Failed)
     val installed = withContext(Dispatchers.IO) { runCatching { commit(context, apk) }.isSuccess }
     onState(if (installed) Updating.Installing else Updating.Failed)

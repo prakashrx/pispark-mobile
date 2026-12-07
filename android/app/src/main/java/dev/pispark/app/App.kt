@@ -18,9 +18,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.pispark.app.lock.Lock
 import dev.pispark.app.lock.LockScreen
+import dev.pispark.app.notify.startNotifications
 import dev.pispark.app.pairing.AddressPage
 import dev.pispark.app.pairing.ConfirmPairing
 import dev.pispark.app.pairing.FirstRun
@@ -89,6 +91,15 @@ fun App(
         scope.launch { installUpdate(context, found) { updating = it } }
     }
     LaunchedEffect(Unit) { if (!BuildConfig.DEBUG) update = checkForUpdate(BuildConfig.VERSION_CODE) }
+    // Back from Android's install confirmation without the app restarting: it was refused or failed, so offer it again.
+    var away by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        if (away && updating == Updating.Installing) updating = null
+        away = false
+        onPauseOrDispose { away = true }
+    }
+    // Notifications that are on keep going: the connection starts with the app, should Android have stopped it.
+    LaunchedEffect(saved.notify.on) { if (saved.notify.on) startNotifications(context) }
 
     val servers = saved.servers
     val open = servers.find { it.id == openId }
@@ -221,6 +232,7 @@ fun App(
                                 onSettings = { page = Page.Settings },
                                 onUpdate = startUpdate,
                                 store = store,
+                                offer = !saved.notify.on && !saved.notify.offered,
                             )
                         }
                     }
@@ -246,6 +258,9 @@ fun App(
 
                     Page.Settings -> {
                         SettingsPage(
+                            notify = saved.notify,
+                            servers = servers,
+                            onNotify = store::setNotify,
                             lock = saved.lock.takeIf { lock.available() },
                             onLock = store::setLock,
                             update = update,

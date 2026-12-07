@@ -7,9 +7,16 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <!-- To install this app's own updates; Android asks the person once and confirms every install. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Notifications: shown when the person turns them on, over a connection kept to their own servers. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- No backups: the app holds server sign-ins (cookies), which stay on this phone. -->
     <application
+        android:name=".PiSparkApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="false"
@@ -34,5 +41,24 @@
         <receiver
             android:name=".updates.InstallResult"
             android:exported="false" />
+
+        <!-- Keeps a connection to the person's own PiSpark servers, so what needs them is told at once. -->
+        <service
+            android:name=".notify.NotifyService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Stays connected to the person's own self-hosted servers to notify them, without a push service." />
+        </service>
+
+        <receiver
+            android:name=".notify.Wake"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

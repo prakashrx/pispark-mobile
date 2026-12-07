@@ -57,6 +57,32 @@
     <string name="download_started">Downloading %1$s</string>
     <string name="servers_label">Servers</string>
     <string name="servers_all">All servers</string>
+    <string name="channel_for_you">For you</string>
+    <string name="channel_connection">Connection to your servers</string>
+    <plurals name="connected">
+        <item quantity="one">Connected to %1$d server</item>
+        <item quantity="other">Connected to %1$d servers</item>
+    </plurals>
+    <plurals name="connected_some">
+        <item quantity="one">Connected to %1$d of %2$d server</item>
+        <item quantity="other">Connected to %1$d of %2$d servers</item>
+    </plurals>
+    <plurals name="for_you">
+        <item quantity="one">%1$d thing for you</item>
+        <item quantity="other">%1$d things for you</item>
+    </plurals>
+    <string name="notify_setting">Notifications</string>
+    <string name="notify_help">When a session needs you, on any of your servers. Stays connected to them.</string>
+    <string name="notify_battery">Android may stop PiSpark to save battery, and notifications would come late.</string>
+    <string name="notify_battery_allow">Allow</string>
+    <string name="notify_when">Tell me when</string>
+    <string name="notify_waiting">A session needs me</string>
+    <string name="notify_failed">Something didn\'t finish</string>
+    <string name="notify_finished">A session finishes</string>
+    <string name="notify_servers">Servers</string>
+    <string name="notify_offer">Get told when a session needs you?</string>
+    <string name="notify_offer_on">Turn on</string>
+    <string name="notify_offer_later">Not now</string>
     <string name="server_next">Next server: %1$s</string>
     <string name="server_previous">Previous server: %1$s</string>
     <string name="server_here">Here · %1$s</string>
