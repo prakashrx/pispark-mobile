@@ -15,8 +15,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,6 +47,7 @@ import dev.pispark.app.updates.checkForUpdate
 import dev.pispark.app.updates.installUpdate
 import dev.pispark.app.web.FromPage
 import dev.pispark.app.web.ServerScreen
+import dev.pispark.app.web.Swipe
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -154,8 +157,28 @@ fun App(
         publishShortcuts(context, servers, last)
     }
 
-    // Dragging an edge handle: the server coming in beside the one on screen.
+    // Swiping across a page, or dragging an edge handle: the server coming in beside the one on screen.
     val switch = remember { EdgeSwitch() }
+    // The servers whose page says where it scrolls sideways itself: a swipe anywhere on them moves between servers.
+    var touches by remember { mutableStateOf(setOf<String>()) }
+    val haptics = LocalHapticFeedback.current
+    val swipe =
+        remember(servers, openId) {
+            val at = servers.indexOfFirst { it.id == openId }
+            if (at < 0 || servers.size < 2) {
+                null
+            } else {
+                object : Swipe {
+                    override fun drag(by: Float) {
+                        scope.launch { if (switch.moveBy(by)) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+                    }
+
+                    override fun end(flung: Boolean) {
+                        scope.launch { switch.release(flung) { show(servers[(at + it).mod(servers.size)]) } }
+                    }
+                }
+            }
+        }
     val current = servers.indexOfFirst { it.id == openId }
     val direction by remember { derivedStateOf { switch.direction } }
     val coming = if (current >= 0 && servers.size >= 2 && direction != 0) servers[(current + direction).mod(servers.size)] else null
@@ -180,6 +203,7 @@ fun App(
                         onClose = ::home,
                         go = goes[id],
                         onGone = { goes = goes - id },
+                        swipe = swipe.takeIf { visible },
                         onHeard = { message ->
                             when (message) {
                                 is FromPage.Identity -> {
@@ -205,7 +229,18 @@ fun App(
                                     if (visible) home()
                                 }
 
-                                FromPage.Hello -> {}
+                                is FromPage.Hello -> {
+                                    touches = if (message.touch) touches + id else touches - id
+                                }
+
+                                FromPage.NotifySettings -> {
+                                    if (visible) {
+                                        home()
+                                        page = Page.Settings
+                                    }
+                                }
+
+                                is FromPage.Touch -> {}
                             }
                         },
                     )
@@ -213,7 +248,8 @@ fun App(
             }
         }
         coming?.takeIf { it.id !in kept }?.let { ComingIn(it, states[it.id], switch) }
-        if (open != null && servers.size >= 2) {
+        // A PiSpark from before can't say where it scrolls sideways: its page keeps the edge handles.
+        if (open != null && servers.size >= 2 && open.id !in touches) {
             EdgeHandles(switch, servers, current, onSwitch = { show(it) })
         }
         if (open == null) {

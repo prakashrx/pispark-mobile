@@ -9,8 +9,10 @@ import androidx.webkit.WebViewFeature
 import dev.pispark.app.BuildConfig
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.intOrNull
@@ -37,6 +39,8 @@ data class NowLine(
     val detail: String,
     val source: String? = null,
     val route: String? = null,
+    /** How its session stands now (PiSpark's `SessionState`: "" at rest, "working"…); null from a PiSpark from before. */
+    val state: String? = null,
 )
 
 /** What a server's mark shows, and the first lines of its Now. */
@@ -50,7 +54,10 @@ data class NowState(
 
 /** What a server's page tells the app. */
 sealed interface FromPage {
-    data object Hello : FromPage
+    /** The page is there; [touch]: it says for each touch whether that spot scrolls sideways, so swipes can move between servers. */
+    data class Hello(
+        val touch: Boolean,
+    ) : FromPage
 
     data class Identity(
         val name: String,
@@ -69,6 +76,14 @@ sealed interface FromPage {
 
     /** The person pressed the server's name: show the servers. */
     data object Places : FromPage
+
+    /** Open the app's own notification settings. */
+    data object NotifySettings : FromPage
+
+    /** A touch began; [sideways]: the spot under it scrolls sideways or takes swipes itself. */
+    data class Touch(
+        val sideways: Boolean,
+    ) : FromPage
 }
 
 private val json = Json { ignoreUnknownKeys = true }
@@ -86,7 +101,7 @@ fun fromPage(text: String): FromPage? {
         if ((message["v"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull != HOST_CONTRACT) return null
         when (message.string("type")) {
             "hello" -> {
-                FromPage.Hello
+                FromPage.Hello(touch = (message["can"] as? JsonArray)?.any { (it as? JsonPrimitive)?.content == "touch" } == true)
             }
 
             "identity" -> {
@@ -115,6 +130,14 @@ fun fromPage(text: String): FromPage? {
                 FromPage.Places
             }
 
+            "settings" -> {
+                if (message.string("for") == "notify") FromPage.NotifySettings else null
+            }
+
+            "touch" -> {
+                (message["sideways"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull?.let { FromPage.Touch(it) }
+            }
+
             else -> {
                 null
             }
@@ -126,14 +149,14 @@ fun fromPage(text: String): FromPage? {
 
 private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-/** The app's answer to hello: who it is, and that it shows its own list of servers. */
+/** The app's answer to hello: who it is, and what it does in the page's place: its list of servers, notifications, swiping between servers. */
 fun hostAnswer(version: String = BuildConfig.VERSION_NAME): String =
     buildJsonObject {
         put("v", HOST_CONTRACT)
         put("type", "host")
         put("name", "PiSpark for Android")
         put("version", version)
-        putJsonArray("can") { add(JsonPrimitive("places")) }
+        putJsonArray("can") { listOf("places", "notify", "swipe").forEach { add(JsonPrimitive(it)) } }
     }.toString()
 
 /** Asks the page to open one of its own screens (`#/s/<id>`); PiSpark ignores any address it wouldn't make itself. */
@@ -142,6 +165,14 @@ fun openMessage(route: String): String =
         put("v", HOST_CONTRACT)
         put("type", "open")
         put("route", route)
+    }.toString()
+
+/** Tells the page what the person calls this server here. */
+fun namedMessage(name: String): String =
+    buildJsonObject {
+        put("v", HOST_CONTRACT)
+        put("type", "named")
+        put("name", name.take(80))
     }.toString()
 
 /** The way back to a page that said hello; until then, and on a page without the contract, messages go nowhere. */
@@ -153,6 +184,14 @@ class PageLink {
         val to = reply ?: return false
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return false
         to.postMessage(openMessage(route))
+        return true
+    }
+
+    /** Says what the person calls this server; false when the page hasn't said hello. */
+    fun named(name: String): Boolean {
+        val to = reply ?: return false
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return false
+        to.postMessage(namedMessage(name))
         return true
     }
 }
@@ -177,7 +216,7 @@ fun attachHost(
         ->
         if (!isMainFrame || "${source.scheme}://${source.authority}" != origin) return@addWebMessageListener
         val heard = message.data?.let(::fromPage) ?: return@addWebMessageListener
-        if (heard == FromPage.Hello) {
+        if (heard is FromPage.Hello) {
             link.reply = reply
             reply.postMessage(hostAnswer())
         }
