@@ -82,6 +82,11 @@ dependencies {
     implementation(libs.biometric)
     implementation(libs.webkit)
     implementation(libs.serialization.json)
+    // Scanning a pairing code: CameraX for the camera, ZXing to read the QR code. Neither needs Google services.
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
+    implementation(libs.zxing.core)
 
     testImplementation(libs.junit)
 }

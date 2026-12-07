@@ -1,37 +1,54 @@
 package dev.pispark.app
 
+import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.zIndex
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.pispark.app.lock.Lock
 import dev.pispark.app.lock.LockScreen
-import dev.pispark.app.servers.ServerList
+import dev.pispark.app.pairing.AddressPage
+import dev.pispark.app.pairing.ConfirmPairing
+import dev.pispark.app.pairing.FirstRun
+import dev.pispark.app.pairing.PairingLink
+import dev.pispark.app.pairing.Scanner
+import dev.pispark.app.servers.Home
+import dev.pispark.app.servers.Server
 import dev.pispark.app.servers.ServerSheet
 import dev.pispark.app.servers.ServerState
 import dev.pispark.app.servers.Store
 import dev.pispark.app.servers.fetchNow
+import dev.pispark.app.settings.SettingsPage
 import dev.pispark.app.updates.Update
 import dev.pispark.app.updates.checkForUpdate
 import dev.pispark.app.web.FromPage
 import dev.pispark.app.web.ServerScreen
 import kotlinx.coroutines.launch
 
+/** The app's own pages, shown when no server is open. */
+private enum class Page { Home, Scan, Address, Settings }
+
+/** How many servers keep their page loaded, so switching back is instant and lands where it was. */
+private const val KEPT = 3
+
 /**
- * The server list, or one server's PiSpark; the lock covers both. The app opens on the server used last.
- * Pressing the server's name in PiSpark opens the sheet of servers, each with how it stands; switching
- * back to a server opens the screen it was on.
+ * The app opens on the server used last; without one, on all servers (or, with none yet, the first run).
+ * The servers opened lately stay loaded behind the one on screen. Pressing the server's name in PiSpark
+ * opens the sheet of servers; the lock covers everything.
  */
 @Composable
 fun App(
@@ -39,25 +56,56 @@ fun App(
     lock: Lock,
 ) {
     val saved by store.saved.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var openId by rememberSaveable { mutableStateOf(saved.last) }
-    // A pairing link opens pairing once; every later visit opens the server's home.
-    // Not saved: after the app is restored, a used pairing link would only show pairing again.
-    var start by remember { mutableStateOf<String?>(null) }
-    val open = saved.servers.find { it.id == openId }
-    // Releases check for a newer release once per start; debug builds are installed by hand.
-    var update by remember { mutableStateOf<Update?>(null) }
-    LaunchedEffect(Unit) { if (!BuildConfig.DEBUG) update = checkForUpdate(BuildConfig.VERSION_CODE) }
+    var page by rememberSaveable { mutableStateOf(Page.Home) }
+    // The servers kept loaded, latest first, and the page each opened on first (a pairing link opens pairing once).
+    var kept by remember { mutableStateOf(listOfNotNull(openId)) }
+    var starts by remember { mutableStateOf(mapOf<String, String>()) }
+    // A screen to show in a server already loaded (a tap on all servers): its page opens it.
+    var goes by remember { mutableStateOf(mapOf<String, String>()) }
+    var scanned by remember { mutableStateOf<PairingLink?>(null) }
+    var sheet by remember { mutableStateOf(false) }
     // What each server last said (its Now) and the screen it was on; kept while the app runs.
     var states by remember { mutableStateOf(mapOf<String, ServerState>()) }
     var where by remember { mutableStateOf(mapOf<String, String>()) }
-    var sheet by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    // The servers not on screen are asked when the sheet opens; the one on screen speaks for itself.
-    LaunchedEffect(sheet) {
-        if (!sheet) return@LaunchedEffect
-        saved.servers.filter { it.id != openId }.forEach { server ->
-            states = states + (server.id to ServerState.Asking)
+    // Releases check for a newer release once per start; debug builds are installed by hand.
+    var update by remember { mutableStateOf<Update?>(null) }
+    LaunchedEffect(Unit) { if (!BuildConfig.DEBUG) update = checkForUpdate(BuildConfig.VERSION_CODE) }
+
+    val servers = saved.servers
+    val open = servers.find { it.id == openId }
+    kept = kept.filter { id -> servers.any { it.id == id } }
+
+    fun show(
+        server: Server,
+        start: String? = null,
+        route: String? = null,
+    ) {
+        val origin = server.origin
+        if (server.id !in kept) {
+            starts = starts + (server.id to (start ?: (route ?: where[server.id])?.let { "$origin/$it" } ?: "$origin/"))
+        } else if (route != null) {
+            goes = goes + (server.id to route)
+        }
+        kept = (listOf(server.id) + kept.filterNot { it == server.id }).take(KEPT)
+        openId = server.id
+        store.setLast(server.id)
+    }
+
+    fun home() {
+        openId = null
+        page = Page.Home
+        store.setLast(null)
+    }
+
+    // Servers not on screen are asked how they stand when all servers or the sheet show; the one on screen speaks for itself.
+    val asking = (open == null && page == Page.Home) || sheet
+    LaunchedEffect(asking, servers.size) {
+        if (!asking) return@LaunchedEffect
+        servers.filter { it.id != openId }.forEach { server ->
+            if (states[server.id] == null) states = states + (server.id to ServerState.Asking)
             scope.launch {
                 val answer = fetchNow(server.origin)
                 answer?.let { store.nameFromServer(server.id, it.name) }
@@ -67,62 +115,121 @@ fun App(
     }
 
     Box(Modifier.fillMaxSize()) {
-        if (open == null) {
-            ServerList(
-                saved = saved,
-                lockAvailable = lock.available(),
-                update = update,
-                onOpen = { server, first ->
-                    openId = server.id
-                    start = first
-                    store.setLast(server.id)
-                },
-                store = store,
-            )
-        } else {
-            ServerScreen(
-                server = open,
-                start = start ?: "${open.origin}/",
-                onClose = {
-                    openId = null
-                    start = null
-                    store.setLast(null)
-                },
-                onHeard = { message ->
-                    when (message) {
-                        is FromPage.Identity -> store.nameFromServer(open.id, message.name)
-                        is FromPage.Now -> states = states + (open.id to ServerState.Known(message.now))
-                        is FromPage.Where -> where = where + (open.id to message.route)
-                        FromPage.Places -> sheet = true
-                        FromPage.Hello -> Unit
-                    }
-                },
-            )
-            if (sheet) {
-                ServerSheet(
-                    servers = saved.servers,
-                    current = open.id,
-                    states = states,
-                    update = update,
-                    onPick = { server ->
-                        sheet = false
-                        if (server.id != open.id) {
-                            openId = server.id
-                            start = where[server.id]?.let { "${server.origin}/$it" }
-                            store.setLast(server.id)
-                        }
-                    },
-                    onAll = {
-                        sheet = false
-                        openId = null
-                        start = null
-                        store.setLast(null)
-                    },
-                    onUpdate = { context.startActivity(Intent(Intent.ACTION_VIEW, it.download.toUri())) },
-                    onDismiss = { sheet = false },
-                )
+        kept.forEach { id ->
+            val server = servers.first { it.id == id }
+            val visible = id == openId
+            key(id) {
+                Box(Modifier.zIndex(if (visible) 1f else 0f).alpha(if (visible) 1f else 0f)) {
+                    ServerScreen(
+                        server = server,
+                        start = starts[id] ?: "${server.origin}/",
+                        visible = visible,
+                        onClose = ::home,
+                        go = goes[id],
+                        onGone = { goes = goes - id },
+                        onHeard = { message ->
+                            when (message) {
+                                is FromPage.Identity -> store.nameFromServer(id, message.name)
+                                is FromPage.Now -> states = states + (id to ServerState.Known(message.now))
+                                is FromPage.Where -> where = where + (id to message.route)
+                                FromPage.Places -> if (visible) sheet = true
+                                FromPage.Hello -> Unit
+                            }
+                        },
+                    )
+                }
             }
         }
-        if (lock.locked) LockScreen(onUnlock = lock::prompt)
+        if (open == null) {
+            Box(Modifier.zIndex(2f)) {
+                when (page) {
+                    Page.Home -> {
+                        if (servers.isEmpty()) {
+                            FirstRun(onScan = { page = Page.Scan }, onType = { page = Page.Address })
+                        } else {
+                            Home(
+                                servers = servers,
+                                states = states,
+                                update = update,
+                                onOpen = { server, route -> show(server, route = route) },
+                                onAdd = { page = Page.Scan },
+                                onSettings = { page = Page.Settings },
+                                onUpdate = { download(context, it) },
+                                store = store,
+                            )
+                        }
+                    }
+
+                    Page.Scan -> {
+                        Scanner(
+                            onFound = { scanned = it },
+                            onType = { page = Page.Address },
+                            onClose = { page = Page.Home },
+                        )
+                    }
+
+                    Page.Address -> {
+                        AddressPage(
+                            onOpen = { address ->
+                                page = Page.Home
+                                show(store.add("", address.origin), address.start)
+                            },
+                            onPairing = { scanned = it },
+                            onBack = { page = Page.Home },
+                        )
+                    }
+
+                    Page.Settings -> {
+                        SettingsPage(
+                            lock = saved.lock.takeIf { lock.available() },
+                            onLock = store::setLock,
+                            update = update,
+                            onUpdate = { download(context, it) },
+                            onBack = { page = Page.Home },
+                        )
+                    }
+                }
+            }
+        }
+        scanned?.let { link ->
+            ConfirmPairing(
+                link,
+                onPaired = { name ->
+                    scanned = null
+                    page = Page.Home
+                    // The code's name is the server's own, not one the person gave: the server may still rename itself.
+                    val server = store.add("", link.origin)
+                    store.nameFromServer(server.id, name)
+                    show(server)
+                },
+                onDismiss = { scanned = null },
+            )
+        }
+        if (sheet && open != null) {
+            ServerSheet(
+                servers = servers,
+                current = open.id,
+                states = states,
+                update = update,
+                onPick = { server ->
+                    sheet = false
+                    show(server)
+                },
+                onAll = {
+                    sheet = false
+                    home()
+                },
+                onUpdate = { download(context, it) },
+                onDismiss = { sheet = false },
+            )
+        }
+        if (lock.locked) {
+            Box(Modifier.zIndex(3f)) { LockScreen(onUnlock = lock::prompt) }
+        }
     }
 }
+
+private fun download(
+    context: Context,
+    update: Update,
+) = context.startActivity(Intent(Intent.ACTION_VIEW, update.download.toUri()))

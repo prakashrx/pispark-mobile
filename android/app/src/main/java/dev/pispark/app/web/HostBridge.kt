@@ -126,6 +126,27 @@ fun hostAnswer(version: String = BuildConfig.VERSION_NAME): String =
         putJsonArray("can") { add(JsonPrimitive("places")) }
     }.toString()
 
+/** Asks the page to open one of its own screens (`#/s/<id>`); PiSpark ignores any address it wouldn't make itself. */
+fun openMessage(route: String): String =
+    buildJsonObject {
+        put("v", HOST_CONTRACT)
+        put("type", "open")
+        put("route", route)
+    }.toString()
+
+/** The way back to a page that said hello; until then, and on a page without the contract, messages go nowhere. */
+class PageLink {
+    internal var reply: JavaScriptReplyProxy? = null
+
+    /** Opens [route] in the page; false when the page hasn't said hello. */
+    fun open(route: String): Boolean {
+        val to = reply ?: return false
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return false
+        to.postMessage(openMessage(route))
+        return true
+    }
+}
+
 /**
  * Lets the page at [origin] talk to the app, before it loads. Messages from any other origin, or from a
  * frame inside the page, are dropped. Without WebView support for it, the page simply has no host.
@@ -133,6 +154,7 @@ fun hostAnswer(version: String = BuildConfig.VERSION_NAME): String =
 fun attachHost(
     webView: WebView,
     origin: String,
+    link: PageLink,
     onMessage: (FromPage) -> Unit,
 ) {
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
@@ -145,7 +167,10 @@ fun attachHost(
         ->
         if (!isMainFrame || "${source.scheme}://${source.authority}" != origin) return@addWebMessageListener
         val heard = message.data?.let(::fromPage) ?: return@addWebMessageListener
-        if (heard == FromPage.Hello) reply.postMessage(hostAnswer())
+        if (heard == FromPage.Hello) {
+            link.reply = reply
+            reply.postMessage(hostAnswer())
+        }
         onMessage(heard)
     }
 }

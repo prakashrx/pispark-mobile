@@ -27,6 +27,7 @@ import androidx.activity.result.contract.ActivityResultContracts.StartActivityFo
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -65,13 +67,17 @@ private enum class Problem { Unreachable, Untrusted, Stopped }
 /**
  * One server's own PiSpark web UI, filling the screen between the system bars and above the keyboard.
  * Back goes back in the page, then to the server list. What the page tells the app over the host contract
- * goes to [onHeard].
+ * goes to [onHeard]. A server opened lately stays loaded but not [visible]: it takes no Back and doesn't
+ * colour the system bars.
  */
 @Composable
 fun ServerScreen(
     server: Server,
     start: String,
+    visible: Boolean,
     onClose: () -> Unit,
+    go: String? = null,
+    onGone: () -> Unit = {},
     onHeard: (FromPage) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -98,6 +104,7 @@ fun ServerScreen(
     }
 
     val heard by rememberUpdatedState(onHeard)
+    val page = remember(server.id, attempt) { PageLink() }
     val webView =
         remember(server.id, attempt) {
             serverWebView(
@@ -107,7 +114,7 @@ fun ServerScreen(
                 onPageColor = { pageColor = it },
                 onPickFiles = { callback, intent -> pickFiles(callback, intent) },
             ).apply {
-                attachHost(this, server.origin) { heard(it) }
+                attachHost(this, server.origin, page) { heard(it) }
                 loadUrl(if (attempt == 0) start else "${server.origin}/")
             }
         }
@@ -118,10 +125,16 @@ fun ServerScreen(
         readPageColor(webView) { pageColor = it }
         onPauseOrDispose { CookieManager.getInstance().flush() }
     }
-    BackHandler { if (problem == null && webView.canGoBack()) webView.goBack() else onClose() }
+    // Asked to show one of the page's screens (from all servers): the page opens it itself, or loads it when it can't be asked.
+    LaunchedEffect(go, webView) {
+        val route = go ?: return@LaunchedEffect
+        if (!page.open(route)) webView.loadUrl("${server.origin}/$route")
+        onGone()
+    }
+    BackHandler(enabled = visible) { if (problem == null && webView.canGoBack()) webView.goBack() else onClose() }
 
     val background = pageColor?.let(::Color) ?: MaterialTheme.colorScheme.background
-    SystemBarIcons(background)
+    if (visible) SystemBarIcons(background)
     Surface(Modifier.fillMaxSize(), color = background) {
         Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
             // A view is made once per WebView: switching servers or retrying makes a new WebView, and without
@@ -156,8 +169,11 @@ private fun ProblemScreen(
             Text(stringResource(title, name), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row {
-                TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
-                TextButton(onClick = onClose) { Text(stringResource(R.string.back_to_servers)) }
+                TextButton(onClick = onRetry, contentPadding = PaddingValues(end = 20.dp)) { Text(stringResource(R.string.retry)) }
+                TextButton(
+                    onClick = onClose,
+                    contentPadding = PaddingValues(end = 20.dp),
+                ) { Text(stringResource(R.string.back_to_servers)) }
             }
         }
     }
