@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PiSpark's mark on its dusk tile (pispark-mark-small.svg in the design repo). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="28dp"
+    android:height="28dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <path android:pathData="M23,0h54a23,23 0,0 1,23 23v54a23,23 0,0 1,-23 23h-54a23,23 0,0 1,-23 -23v-54a23,23 0,0 1,23 -23z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="100"
+                android:endY="100"
+                android:startX="0"
+                android:startY="0"
+                android:type="linear">
+                <item android:color="#7B2CBF" android:offset="0" />
+                <item android:color="#FF3D77" android:offset="0.5" />
+                <item android:color="#FFB347" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <group
+        android:translateX="-4"
+        android:translateY="3">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M27,30h32a7,7 0,0 1,0 14h-32a7,7 0,0 1,0 -14z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M31,37a7,7 0,0 1,14 0v30a7,7 0,0 1,-14 0z" />
+        <path
+            android:pathData="M55,37Q55,62 66,74"
+            android:strokeWidth="14"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round" />
+        <path
+            android:fillColor="#FFE27A"
+            android:pathData="M78,13Q80.94,24.06 92,27Q80.94,29.94 78,41Q75.06,29.94 64,27Q75.06,24.06 78,13Z" />
+    </group>
+</vector>

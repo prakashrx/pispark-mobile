@@ -13,15 +13,17 @@ A thin native shell around PiSpark's web UI. **Pi runs the agent, PiSpark hosts 
 ```
 android/app/src/main/java/dev/pispark/app/
   MainActivity.kt   the one Activity: edge to edge, the lock, the Compose content
-  App.kt            server list or one server; the lock on top
-  servers/          Address (what may be opened), Store (saved.json), ServerList (UI)
-  web/              ServerScreen (the WebView), Navigation (which links stay), Forget
+  App.kt            the app's pages or the servers kept loaded (the latest few); the lock on top
+  servers/          Address (what may be opened), Store (saved.json), Home (all servers), ServerSheet, ServerNow
+  pairing/          FirstRun, Scanner (CameraX + ZXing), PairingLink, ConfirmPairing + Pair, AddressPage
+  settings/         SettingsPage (the lock, the version)
+  web/              ServerScreen (the WebView), HostBridge (host contract), Navigation (which links stay), Forget
   lock/             Lock (biometric prompt, when to ask), LockScreen
-  ui/               Theme, server colours, system-bar icons
+  ui/               Theme (PiSpark's colours and Inter), shared parts, server colours, system-bar icons
   updates/          Asks GitHub for a newer release (releases only)
 ```
 
-Rules that matter are plain functions with JVM unit tests (`parseAddress`, `navigationFor`, `Store`). Keep Android-free logic Android-free so it stays testable without a device.
+Rules that matter are plain functions with JVM unit tests (`parseAddress`, `parsePairingLink`, `readQr`, `navigationFor`, `Store`). Keep Android-free logic Android-free so it stays testable without a device.
 
 ## Security rules
 
@@ -32,7 +34,7 @@ Rules that matter are plain functions with JVM unit tests (`parseAddress`, `navi
 
 ## UI
 
-Quiet by default, like PiSpark: text actions, lines rather than cards, the system's light or dark. Strings in `strings.xml`. Every control has a label (`contentDescription` where there is no text). Status never by colour alone.
+Quiet by default, like PiSpark: its colours and Inter, text actions, lines rather than cards, the system's light or dark. Strings in `strings.xml`. Every control has a label (`contentDescription` where there is no text). Status never by colour alone.
 
 ## Checks
 

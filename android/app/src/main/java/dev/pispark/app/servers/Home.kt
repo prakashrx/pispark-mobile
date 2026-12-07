@@ -1,0 +1,274 @@
+package dev.pispark.app.servers
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.pispark.app.R
+import dev.pispark.app.ui.IconAction
+import dev.pispark.app.ui.Mark
+import dev.pispark.app.ui.SectionLabel
+import dev.pispark.app.ui.Signal
+import dev.pispark.app.ui.SystemBarIcons
+import dev.pispark.app.updates.Update
+import dev.pispark.app.web.NowLine
+import dev.pispark.app.web.forgetOrigin
+
+/** How many of the things that need the person show here; each server's line counts all of its own. */
+private const val NEEDS_SHOWN = 4
+
+/**
+ * All servers: what needs the person across every server first (a tap goes straight to it), then each
+ * server with how it stands. A long-press renames or removes one. Adding and settings are quiet icons up top.
+ */
+@Composable
+fun Home(
+    servers: List<Server>,
+    states: Map<String, ServerState>,
+    update: Update?,
+    onOpen: (Server, route: String?) -> Unit,
+    onAdd: () -> Unit,
+    onSettings: () -> Unit,
+    onUpdate: (Update) -> Unit,
+    store: Store,
+) {
+    var renaming by remember { mutableStateOf<Server?>(null) }
+    var removing by remember { mutableStateOf<Server?>(null) }
+    val allNeeds =
+        servers.flatMap { server ->
+            ((states[server.id] as? ServerState.Known)?.now?.items.orEmpty())
+                .filter { it.kind == "waiting" || it.kind == "failed" }
+                .map { server to it }
+        }
+    val needs = allNeeds.take(NEEDS_SHOWN)
+
+    SystemBarIcons(MaterialTheme.colorScheme.background)
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Mark(24.dp)
+                Spacer(Modifier.weight(1f))
+                IconAction(R.drawable.ic_plus, stringResource(R.string.add_server), onAdd)
+                IconAction(R.drawable.ic_settings, stringResource(R.string.settings), onSettings)
+            }
+            LazyColumn(Modifier.weight(1f).padding(horizontal = 20.dp)) {
+                item {
+                    Text(
+                        stringResource(R.string.servers_label),
+                        style = MaterialTheme.typography.headlineMedium,
+                        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+                    )
+                }
+                if (needs.isNotEmpty()) {
+                    item { SectionLabel(stringResource(R.string.needs_you), end = allNeeds.size.toString()) }
+                    items(needs, key = { (server, line) -> server.id + line.key }) { (server, line) ->
+                        NeedLine(server, line, last = line == needs.last().second, onOpen = { onOpen(server, line.route) })
+                    }
+                    item { SectionLabel(stringResource(R.string.servers_label), Modifier.padding(top = 8.dp)) }
+                } else {
+                    item { Spacer(Modifier.size(12.dp)) }
+                }
+                items(servers, key = { it.id }) { server ->
+                    ServerRow(
+                        server,
+                        state = states[server.id],
+                        last = server == servers.last(),
+                        onOpen = { onOpen(server, null) },
+                        onRename = { renaming = server },
+                        onRemove = { removing = server },
+                    )
+                }
+            }
+            update?.let {
+                TextButton(onClick = { onUpdate(it) }, modifier = Modifier.align(Alignment.End).padding(end = 8.dp, bottom = 8.dp)) {
+                    Text(stringResource(R.string.update_to, it.version), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+
+    renaming?.let { server ->
+        NameDialog(server.name, onSave = {
+            store.rename(server.id, it)
+            renaming = null
+        }, onDismiss = { renaming = null })
+    }
+    removing?.let { server ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text(stringResource(R.string.server_remove_title, server.name)) },
+            text = { Text(stringResource(R.string.server_remove_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    store.remove(server.id)
+                    forgetOrigin(server.origin)
+                    removing = null
+                }) { Text(stringResource(R.string.server_remove)) }
+            },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+
+@Composable
+private fun NeedLine(
+    server: Server,
+    line: NowLine,
+    last: Boolean,
+    onOpen: () -> Unit,
+) {
+    val color = if (line.kind == "failed") Signal.failed else Signal.waiting
+    Box {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 60.dp)
+                .combinedClickable(onClick = onOpen)
+                .padding(vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(Modifier.padding(top = 7.dp).size(8.dp).background(color, CircleShape))
+            Column(Modifier.weight(1f)) {
+                Text(line.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    listOfNotNull(server.name, line.source, line.detail.takeIf { it.isNotBlank() }).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (!last) HorizontalDivider(Modifier.align(Alignment.BottomStart), color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ServerRow(
+    server: Server,
+    state: ServerState?,
+    last: Boolean,
+    onOpen: () -> Unit,
+    onRename: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    val (words, color) = describe(state)
+    val rename = stringResource(R.string.server_rename)
+    val remove = stringResource(R.string.server_remove)
+    val unreachable = state == ServerState.Unreachable
+    Box {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .combinedClickable(onClick = onOpen, onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    menu = true
+                })
+                // A long-press isn't the only way: screen readers offer the same two actions.
+                .semantics {
+                    customActions =
+                        listOf(
+                            CustomAccessibilityAction(rename) { onRename().let { true } },
+                            CustomAccessibilityAction(remove) { onRemove().let { true } },
+                        )
+                }.padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            ServerGlyph(server, dim = unreachable)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    server.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (unreachable) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    words,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = color ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text(rename) }, onClick = {
+                    menu = false
+                    onRename()
+                })
+                DropdownMenuItem(text = { Text(remove) }, onClick = {
+                    menu = false
+                    onRemove()
+                })
+            }
+        }
+        if (!last) HorizontalDivider(Modifier.align(Alignment.BottomStart), color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+@Composable
+private fun NameDialog(
+    current: String,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by remember { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.server_rename)) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(stringResource(R.string.server_name)) },
+                singleLine = true,
+            )
+        },
+        confirmButton = { TextButton(onClick = { onSave(name) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
