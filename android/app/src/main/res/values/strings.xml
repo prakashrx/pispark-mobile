@@ -57,6 +57,8 @@
     <string name="download_started">Downloading %1$s</string>
     <string name="servers_label">Servers</string>
     <string name="servers_all">All servers</string>
+    <string name="server_next">Next server: %1$s</string>
+    <string name="server_previous">Previous server: %1$s</string>
     <string name="server_here">Here · %1$s</string>
     <string name="server_asking">Asking…</string>
     <string name="server_unreachable">Can\'t reach it</string>

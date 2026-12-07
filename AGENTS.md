@@ -14,7 +14,7 @@ A thin native shell around PiSpark's web UI. **Pi runs the agent, PiSpark hosts 
 android/app/src/main/java/dev/pispark/app/
   MainActivity.kt   the one Activity: edge to edge, the lock, the Compose content
   App.kt            the app's pages or the servers kept loaded (the latest few); the lock on top
-  servers/          Address (what may be opened), Store (saved.json), Home (all servers), ServerSheet, ServerNow
+  servers/          Address (what may be opened), Store (saved.json), Home (all servers), ServerSheet, ServerNow, EdgeSwitch (the edge handles)
   pairing/          FirstRun, Scanner (CameraX + ZXing), PairingLink, ConfirmPairing + Pair, AddressPage
   settings/         SettingsPage (the lock, the version)
   web/              ServerScreen (the WebView), HostBridge (host contract), Navigation (which links stay), Forget

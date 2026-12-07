@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +14,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -23,6 +26,9 @@ import dev.pispark.app.pairing.ConfirmPairing
 import dev.pispark.app.pairing.FirstRun
 import dev.pispark.app.pairing.PairingLink
 import dev.pispark.app.pairing.Scanner
+import dev.pispark.app.servers.ComingIn
+import dev.pispark.app.servers.EdgeHandles
+import dev.pispark.app.servers.EdgeSwitch
 import dev.pispark.app.servers.Home
 import dev.pispark.app.servers.Server
 import dev.pispark.app.servers.ServerSheet
@@ -138,12 +144,24 @@ fun App(
         publishShortcuts(context, servers, last)
     }
 
-    Box(Modifier.fillMaxSize()) {
+    // Dragging an edge handle: the server coming in beside the one on screen.
+    val switch = remember { EdgeSwitch() }
+    val current = servers.indexOfFirst { it.id == openId }
+    val direction by remember { derivedStateOf { switch.direction } }
+    val coming = if (current >= 0 && servers.size >= 2 && direction != 0) servers[(current + direction).mod(servers.size)] else null
+
+    Box(Modifier.fillMaxSize().onSizeChanged { switch.width = it.width }) {
         kept.forEach { id ->
             val server = servers.first { it.id == id }
             val visible = id == openId
+            val shown = visible || id == coming?.id
             key(id) {
-                Box(Modifier.zIndex(if (visible) 1f else 0f).alpha(if (visible) 1f else 0f)) {
+                Box(
+                    Modifier
+                        .zIndex(if (shown) 1f else 0f)
+                        .alpha(if (shown) 1f else 0f)
+                        .graphicsLayer { translationX = if (shown) switch.shift(neighbour = !visible) else 0f },
+                ) {
                     ServerScreen(
                         server = server,
                         start = starts[id] ?: "${server.origin}/",
@@ -181,6 +199,10 @@ fun App(
                     )
                 }
             }
+        }
+        coming?.takeIf { it.id !in kept }?.let { ComingIn(it, states[it.id], switch) }
+        if (open != null && servers.size >= 2 && !sheet) {
+            EdgeHandles(switch, servers, current, onSwitch = { show(it) })
         }
         if (open == null) {
             Box(Modifier.zIndex(2f)) {

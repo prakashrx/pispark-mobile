@@ -6,6 +6,7 @@ A small Android app for [PiSpark](https://github.com/prakashrx/pispark): it show
 - **Pairs by scanning.** Point the camera at PiSpark's pairing code; the app asks "this one?" and pairs.
 - **Locks with your fingerprint** (or the phone's screen lock) when it opens, and when you come back after a minute away.
 - **Fits the phone.** The page sits between the system bars and above the keyboard; back goes back in the page to its home, then to your servers.
+- **Switch servers with the edge handle:** drag the thin handle on either edge of the screen and the next server slides in, live; let go past halfway and you're there, where you left it. It shows once you have two servers.
 - **Shortcuts on the app icon:** long-press it for the screen you were on last and each of your servers.
 - **Says when a server can't be reached**, with Retry, instead of a blank page. A certificate the phone doesn't trust is refused.
 - **Files:** pick files to attach; downloads go to Downloads.
