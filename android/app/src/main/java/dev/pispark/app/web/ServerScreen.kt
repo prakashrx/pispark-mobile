@@ -80,6 +80,7 @@ fun ServerScreen(
     go: String? = null,
     onGone: () -> Unit = {},
     onHeard: (FromPage) -> Unit = {},
+    swipe: Swipe? = null,
 ) {
     val context = LocalContext.current
     var problem by remember(server.id) { mutableStateOf<Problem?>(null) }
@@ -106,6 +107,9 @@ fun ServerScreen(
 
     val heard by rememberUpdatedState(onHeard)
     val page = remember(server.id, attempt) { PageLink() }
+    val frame = remember(server.id, attempt) { SwipeFrame(context) }
+    frame.swipe = swipe
+    val name by rememberUpdatedState(server.name)
     val webView =
         remember(server.id, attempt) {
             serverWebView(
@@ -115,11 +119,22 @@ fun ServerScreen(
                 onPageColor = { pageColor = it },
                 onPickFiles = { callback, intent -> pickFiles(callback, intent) },
             ).apply {
-                attachHost(this, server.origin, page) { heard(it) }
+                attachHost(this, server.origin, page) { message ->
+                    when (message) {
+                        // Each touch's answer stays with the page's frame; the rest is for the app.
+                        is FromPage.Touch -> frame.sideways = message.sideways
+
+                        is FromPage.Hello -> page.named(name).also { heard(message) }
+
+                        else -> heard(message)
+                    }
+                }
                 loadUrl(if (attempt == 0) start else "${server.origin}/")
             }
         }
     DisposableEffect(webView) { onDispose { webView.destroy() } }
+    // Renamed on the phone: the page shows the new name.
+    LaunchedEffect(server.name, page) { page.named(server.name) }
     // The page's theme may have changed while the app was away. Leaving it saves cookies to disk: the WebView
     // writes them only now and then, and a paired device's sign-in is a cookie the app must not lose.
     LifecycleResumeEffect(webView) {
@@ -141,7 +156,16 @@ fun ServerScreen(
         Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
             // A view is made once per WebView: switching servers or retrying makes a new WebView, and without
             // the key the screen would keep the old one, which is destroyed, and look frozen.
-            key(webView) { AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize()) }
+            key(webView) {
+                AndroidView(
+                    factory = {
+                        (webView.parent as? android.view.ViewGroup)?.removeView(webView)
+                        (frame.parent as? android.view.ViewGroup)?.removeView(frame)
+                        frame.apply { addView(webView) }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             problem?.let {
                 ProblemScreen(server.name, it, onRetry = {
                     problem = null

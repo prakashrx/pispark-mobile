@@ -9,7 +9,15 @@ import org.junit.Test
 class HostBridgeTest {
     @Test
     fun readsWhatThePageSays() {
-        assertEquals(FromPage.Hello, fromPage("""{"v":1,"type":"hello","app":"pispark","version":"0.10.2"}"""))
+        assertEquals(FromPage.Hello(touch = false), fromPage("""{"v":1,"type":"hello","app":"pispark","version":"0.10.2"}"""))
+        assertEquals(
+            FromPage.Hello(touch = true),
+            fromPage("""{"v":1,"type":"hello","app":"pispark","version":"0.10.3","can":["touch"]}"""),
+        )
+        assertEquals(FromPage.Touch(sideways = true), fromPage("""{"v":1,"type":"touch","sideways":true}"""))
+        assertEquals(FromPage.NotifySettings, fromPage("""{"v":1,"type":"settings","for":"notify"}"""))
+        assertNull(fromPage("""{"v":1,"type":"touch","sideways":"yes"}"""))
+        assertNull(fromPage("""{"v":1,"type":"settings","for":"camera"}"""))
         assertEquals(
             FromPage.Identity("Hydrogen", "0.10.2", null),
             fromPage("""{"v":1,"type":"identity","name":" Hydrogen ","version":"0.10.2"}"""),
@@ -47,8 +55,12 @@ class HostBridgeTest {
     }
 
     @Test
-    fun answersWhoItIsAndThatItShowsItsServers() {
-        assertEquals("""{"v":1,"type":"host","name":"PiSpark for Android","version":"0.1.9","can":["places"]}""", hostAnswer("0.1.9"))
+    fun answersWhoItIsAndWhatItDoesInThePagesPlace() {
+        assertEquals(
+            """{"v":1,"type":"host","name":"PiSpark for Android","version":"0.1.9","can":["places","notify","swipe"]}""",
+            hostAnswer("0.1.9"),
+        )
+        assertEquals("""{"v":1,"type":"named","name":"Hydrogen Dev"}""", namedMessage("Hydrogen Dev"))
     }
 
     @Test

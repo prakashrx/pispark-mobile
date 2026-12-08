@@ -41,9 +41,13 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sign
 
+/** How far a page moves before letting go takes the app to the next server. */
+private const val PAST = 1 / 3f
+
 /**
- * Switching servers by dragging a thin handle on either edge: the next server's page slides in under the
- * finger, and past halfway the app goes there. [offset] is how far the page on screen has moved (negative:
+ * Switching servers with a sideways drag, anywhere on a page that says where it scrolls sideways itself, or
+ * on a thin handle on either edge for a PiSpark from before: the next server's page slides in under the
+ * finger, and past a third of the way the app goes there. [offset] is how far the page on screen has moved (negative:
  * towards the next server, positive: towards the previous one); the ends wrap.
  */
 class EdgeSwitch {
@@ -55,6 +59,38 @@ class EdgeSwitch {
 
     /** Where a server's page sits while dragging: the one on screen moves with the finger, the neighbour follows it in. */
     fun shift(neighbour: Boolean): Float = if (neighbour) offset.value + direction * width else offset.value
+
+    private var past = false
+
+    /** Moves the page by [amount], kept within [range]; true when that crossed the point of no return, either way (for a tick). */
+    suspend fun moveBy(
+        amount: Float,
+        range: ClosedFloatingPointRange<Float> = -width.toFloat()..width.toFloat(),
+    ): Boolean {
+        val next = (offset.value + amount).coerceIn(range)
+        offset.snapTo(next)
+        val now = abs(next) > width * PAST
+        val crossed = now != past
+        past = now
+        return crossed
+    }
+
+    /** Lets go: past a third of the way (or less, [flung]) the app goes on to the server the page was moving towards; otherwise it springs back. */
+    suspend fun release(
+        flung: Boolean = false,
+        onSwitch: (direction: Int) -> Unit,
+    ) {
+        past = false
+        val going = direction
+        // A quick flick goes on from a short way across; a slow drag needs a third of it.
+        if (abs(offset.value) > width * (if (flung) PAST / 3 else PAST) && going != 0) {
+            offset.animateTo(-going * width.toFloat(), tween(160))
+            onSwitch(going)
+            offset.snapTo(0f)
+        } else {
+            offset.animateTo(0f, tween(200))
+        }
+    }
 }
 
 /** The two handles, over the page. Each reserves its short stretch of the edge from Android's Back gesture. */
@@ -74,7 +110,6 @@ fun BoxScope.EdgeHandles(
     fun Handle(direction: Int) {
         val target = neighbour(direction)
         val label = stringResource(if (direction > 0) R.string.server_next else R.string.server_previous, target.name)
-        var crossed by remember { mutableIntStateOf(0) }
         Box(
             Modifier
                 .align(if (direction > 0) Alignment.CenterEnd else Alignment.CenterStart)
@@ -87,40 +122,14 @@ fun BoxScope.EdgeHandles(
                     customActions = listOf(CustomAccessibilityAction(label) { onSwitch(target).let { true } })
                 }.pointerInput(direction, servers, current) {
                     detectHorizontalDragGestures(
-                        onDragEnd = {
-                            val width = switch.width.toFloat()
-                            scope.launch {
-                                if (abs(switch.offset.value) > width / 2) {
-                                    switch.offset.animateTo(-direction * width, tween(160))
-                                    onSwitch(target)
-                                    switch.offset.snapTo(0f)
-                                } else {
-                                    switch.offset.animateTo(0f, tween(200))
-                                }
-                            }
-                            crossed = 0
-                        },
+                        onDragEnd = { scope.launch { switch.release { onSwitch(target) } } },
                         onDragCancel = { scope.launch { switch.offset.animateTo(0f) } },
                     ) { change, amount ->
                         change.consume()
                         val width = switch.width.toFloat()
                         // The right handle only pulls towards the next server, the left only towards the previous.
-                        val next =
-                            (switch.offset.value + amount).let {
-                                if (direction >
-                                    0
-                                ) {
-                                    it.coerceIn(-width, 0f)
-                                } else {
-                                    it.coerceIn(0f, width)
-                                }
-                            }
-                        val past = if (abs(next) > width / 2) 1 else 0
-                        if (past != crossed) {
-                            crossed = past
-                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                        }
-                        scope.launch { switch.offset.snapTo(next) }
+                        val range = if (direction > 0) -width..0f else 0f..width
+                        scope.launch { if (switch.moveBy(amount, range)) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) }
                     }
                 },
             contentAlignment = if (direction > 0) Alignment.CenterEnd else Alignment.CenterStart,

@@ -21,8 +21,10 @@ private const val CONNECTION = "connection"
 private const val GROUP = "dev.pispark.app.NOW"
 const val ONGOING_ID = 1
 
-/** PiSpark's words for a session still at work (its STATE_WORDS), until servers say a line's state outright. */
-private val BUSY = setOf("Working", "Opening", "Stopping", "Queued")
+/** A session still at work: by the state the server says, or for a PiSpark from before, by its words for it. */
+private fun NowLine.busy() =
+    state?.let { it in setOf("working", "opening", "stopping", "queued") } ?: (detail in setOf("Working", "Opening", "Stopping", "Queued"))
+
 private const val SUMMARY_ID = 2
 
 /**
@@ -83,9 +85,9 @@ class Notifier(
         val told =
             now.filter { line ->
                 notify.tells(line.kind) &&
-                    (line.kind != "away" || (line.detail !in BUSY && (line.key in before || (earlier != null && line.key !in earlier))))
+                    (line.kind != "away" || (!line.busy() && (line.key in before || (earlier != null && line.key !in earlier))))
             }
-        heard[server.id] = now.filter { it.detail !in BUSY || it.kind != "away" }.map { it.key }.toSet()
+        heard[server.id] = now.filter { !it.busy() || it.kind != "away" }.map { it.key }.toSet()
         val keys = told.map { it.key }.toSet()
         (before.keys - keys).forEach { manager.cancel(idOf(server, it)) }
         // New lines are told with a sound; a line whose words changed is shown again quietly.
