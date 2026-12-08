@@ -17,7 +17,7 @@ data class Update(
 private const val LATEST = "https://api.github.com/repos/prakashrx/pispark-mobile/releases/latest"
 
 /** Asks GitHub for the newest release, once; null when there is none newer or it can't be reached. */
-suspend fun checkForUpdate(current: Int): Update? =
+suspend fun checkForUpdate(current: String): Update? =
     withContext(Dispatchers.IO) {
         runCatching {
             val connection = URL(LATEST).openConnection() as HttpsURLConnection
@@ -48,22 +48,24 @@ private data class Asset(
 
 private val json = Json { ignoreUnknownKeys = true }
 
-/**
- * The release in GitHub's answer when it is newer than [current]. A release's tag is `v<major>.<minor>.<n>`,
- * where `n` is its version code (release.yml), so the last number says which is newer.
- */
+/** A version's numbers, major.minor.patch; null for anything else (a debug build's "0.1.0-dev"). */
+fun versionOf(text: String): List<Int>? =
+    Regex("""^v?(\d+)\.(\d+)\.(\d+)$""")
+        .matchEntire(text)
+        ?.groupValues
+        ?.drop(1)
+        ?.map { it.toIntOrNull() ?: return null }
+
+/** The release in GitHub's answer when its version (tag `v<major>.<minor>.<patch>`) is newer than [current]. */
 fun newerRelease(
     answer: String,
-    current: Int,
+    current: String,
 ): Update? {
     val release = runCatching { json.decodeFromString<Release>(answer) }.getOrNull() ?: return null
-    val code =
-        Regex("""^v\d+\.\d+\.(\d+)$""")
-            .matchEntire(release.tag)
-            ?.groupValues
-            ?.get(1)
-            ?.toIntOrNull() ?: return null
-    if (code <= current) return null
+    val offered = versionOf(release.tag) ?: return null
+    val have = versionOf(current) ?: return null
+    val newer = offered.zip(have).firstOrNull { (a, b) -> a != b }?.let { (a, b) -> a > b } ?: false
+    if (!newer) return null
     val apk = release.assets.firstOrNull { it.name.endsWith(".apk") }?.url
     return Update(release.tag.removePrefix("v"), apk ?: release.page)
 }
