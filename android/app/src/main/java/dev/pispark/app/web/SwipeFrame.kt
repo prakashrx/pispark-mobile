@@ -41,25 +41,27 @@ class SwipeFrame(
     private val fling = ViewConfiguration.get(context).scaledMinimumFlingVelocity * 4f
 
     // Seen before the page: the page asks its parents not to take its touches once it moves, so a frame
-    // that only intercepted would never get them.
+    // that only intercepted would never get them. Positions are the screen's (raw): this frame moves with the
+    // finger while it is taken, and measured against itself the finger would seem to fight the page.
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (taking) return follow(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 sideways = null
-                startX = event.x
-                startY = event.y
-                lastX = event.x
+                startX = event.rawX
+                startY = event.rawY
+                lastX = event.rawX
             }
 
             MotionEvent.ACTION_MOVE -> {
-                val dx = event.x - startX
-                val dy = event.y - startY
+                val dx = event.rawX - startX
+                val dy = event.rawY - startY
                 // Clearly sideways, far enough, on a spot the page said it leaves alone.
                 if (swipe != null && sideways == false && event.pointerCount == 1 && abs(dx) > slop && abs(dx) > abs(dy) * 2) {
                     taking = true
-                    lastX = event.x
-                    velocity = VelocityTracker.obtain().apply { addMovement(event) }
+                    lastX = event.rawX
+                    velocity = VelocityTracker.obtain()
+                    track(event)
                     // The page lets go of the touch it had begun.
                     val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
                     super.dispatchTouchEvent(cancel)
@@ -74,9 +76,9 @@ class SwipeFrame(
     private fun follow(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
-                velocity?.addMovement(event)
-                swipe?.drag(event.x - lastX)
-                lastX = event.x
+                track(event)
+                swipe?.drag(event.rawX - lastX)
+                lastX = event.rawX
             }
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -88,9 +90,16 @@ class SwipeFrame(
                     } ?: 0f
                 velocity?.recycle()
                 velocity = null
-                swipe?.end(flung = event.actionMasked == MotionEvent.ACTION_UP && abs(speed) > fling && speed * (event.x - startX) > 0)
+                swipe?.end(flung = event.actionMasked == MotionEvent.ACTION_UP && abs(speed) > fling && speed * (event.rawX - startX) > 0)
             }
         }
         return true
+    }
+
+    /** Adds the event to the velocity at its place on the screen: the frame itself is moving. */
+    private fun track(event: MotionEvent) {
+        val onScreen = MotionEvent.obtain(event).apply { setLocation(event.rawX, event.rawY) }
+        velocity?.addMovement(onScreen)
+        onScreen.recycle()
     }
 }

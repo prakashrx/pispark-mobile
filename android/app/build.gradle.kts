@@ -16,7 +16,7 @@ android {
         targetSdk = 37
         // Releases number themselves from CI (release.yml); a local build is 1, so any release updates it.
         versionCode = providers.environmentVariable("VERSION_CODE").orNull?.toInt() ?: 1
-        versionName = providers.environmentVariable("VERSION_NAME").orNull ?: "0.1.0-dev"
+        versionName = providers.environmentVariable("VERSION_NAME").orNull ?: "${rootProject.file("../VERSION").readText().trim()}-dev"
     }
 
     // The release key lives only in CI secrets and with the owner, never in the repository (SECURITY.md).

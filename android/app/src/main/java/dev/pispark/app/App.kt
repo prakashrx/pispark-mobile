@@ -91,7 +91,7 @@ fun App(
     val startUpdate: (Update) -> Unit = { found ->
         scope.launch { installUpdate(context, found) { updating = it } }
     }
-    LaunchedEffect(Unit) { if (!BuildConfig.DEBUG) update = checkForUpdate(BuildConfig.VERSION_CODE) }
+    LaunchedEffect(Unit) { if (!BuildConfig.DEBUG) update = checkForUpdate(BuildConfig.VERSION_NAME) }
     // Back from Android's install confirmation without the app restarting: it was refused or failed, so offer it again.
     var away by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {

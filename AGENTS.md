@@ -50,7 +50,7 @@ Before a change counts as done, try it on an emulator (or a phone) against a rea
 
 ## Releases
 
-Every push to `main` that passes CI is released by `.github/workflows/release.yml`: `v0.1.<n>`, version code `n`, signed with the release key from Actions secrets, signature checked, attested. Never weaken those steps, and never print or commit the key or its password.
+A push to `main` that passes CI with a new version in `VERSION` (major.minor.patch) is released by `.github/workflows/release.yml` as `v<VERSION>`; one that keeps the version releases nothing. Raise `VERSION` in the change that should ship (patch for fixes, minor for features). The version code is the workflow's run number. Releases are signed with the release key from Actions secrets, signature checked, attested. Never weaken those steps, and never print or commit the key or its password.
 
 ## Delivery
 
