@@ -117,4 +117,8 @@
     <string name="answer_reply">Reply</string>
     <string name="share_title">Send to PiSpark</string>
     <string name="share_hint">A new session on the server you pick, with this in it, ready to send.</string>
+    <string name="widget_label">PiSpark: needs you</string>
+    <string name="widget_description">What needs you on every server, a tap away.</string>
+    <string name="widget_quiet">Nothing needs you.</string>
+    <string name="widget_more">+%1$d</string>
 </resources>
