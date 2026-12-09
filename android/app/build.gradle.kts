@@ -90,6 +90,9 @@ dependencies {
     // App and agent icons are SVG or PNG from each server: Coil draws both (its SVG decoder), fetched by the app itself.
     implementation(libs.coil.compose)
     implementation(libs.coil.svg)
+    // The home-screen widget, in Compose like the rest of the app (the person chose Glance).
+    implementation(libs.glance.appwidget)
+    implementation(libs.glance.material3)
 
     testImplementation(libs.junit)
 }

@@ -11,6 +11,7 @@ import androidx.core.app.ServiceCompat
 import dev.pispark.app.servers.Server
 import dev.pispark.app.servers.fetchNow
 import dev.pispark.app.store
+import dev.pispark.app.widget.heardForWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -156,6 +157,7 @@ class NotifyService : Service() {
     private suspend fun refresh(server: Server) {
         val now = fetchNow(server.origin) ?: return
         lock.withLock { notifier.update(server, now.items, store.saved.value.notify, now.muted) }
+        heardForWidget(this, server, now.now)
     }
 
     private suspend fun setReached(

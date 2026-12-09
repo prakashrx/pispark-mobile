@@ -49,6 +49,8 @@ import dev.pispark.app.updates.installUpdate
 import dev.pispark.app.web.FromPage
 import dev.pispark.app.web.ServerScreen
 import dev.pispark.app.web.Swipe
+import dev.pispark.app.widget.heardForWidget
+import dev.pispark.app.widget.keepForWidget
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -140,7 +142,10 @@ fun App(
             if (states[server.id] == null) states = states + (server.id to ServerState.Asking)
             scope.launch {
                 val answer = fetchNow(server.origin)
-                answer?.let { store.nameFromServer(server.id, it.name) }
+                answer?.let {
+                    store.nameFromServer(server.id, it.name)
+                    heardForWidget(context, server, it.now)
+                }
                 states =
                     states +
                     (server.id to (answer?.let { ServerState.Known(it.now, it.version, it.update, it.apps) } ?: ServerState.Unreachable))
@@ -167,6 +172,7 @@ fun App(
         servers.find { it.id == wanted.server }?.let { show(it, route = wanted.route) }
         asked.value = null
     }
+    LaunchedEffect(servers) { keepForWidget(context, servers) }
     // The app icon's shortcuts follow the servers and the screen on view, a moment after it settles.
     LaunchedEffect(servers, lastScreen) {
         delay(2_000)
