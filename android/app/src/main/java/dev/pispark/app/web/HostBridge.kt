@@ -45,6 +45,20 @@ data class NowLine(
     val icon: String? = null,
     /** When it happened (ISO 8601). */
     val at: String? = null,
+    /** For what waits: how to answer it in a line, when it can be. */
+    val answer: LineAnswer? = null,
+)
+
+/**
+ * How a line that waits is answered without opening it (PiSpark's `LineAnswer`): `confirm` yes or no,
+ * `select` one of its [options], `input` a line of text (all by [dialog]), or `reply`, a message to the session.
+ */
+@Serializable
+data class LineAnswer(
+    val session: String,
+    val kind: String,
+    val dialog: String? = null,
+    val options: List<String> = emptyList(),
 )
 
 /** What a server's mark shows, and the first lines of its Now. */

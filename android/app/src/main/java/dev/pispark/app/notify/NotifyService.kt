@@ -155,7 +155,7 @@ class NotifyService : Service() {
 
     private suspend fun refresh(server: Server) {
         val now = fetchNow(server.origin) ?: return
-        lock.withLock { notifier.update(server, now.items, store.saved.value.notify) }
+        lock.withLock { notifier.update(server, now.items, store.saved.value.notify, now.muted) }
     }
 
     private suspend fun setReached(

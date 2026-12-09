@@ -112,4 +112,7 @@
     <string name="apps_all">All</string>
     <string name="apps_none">No apps yet. An app made on a server shows here.</string>
     <string name="app_pin">Add to home screen</string>
+    <string name="answer_yes">Yes</string>
+    <string name="answer_no">No</string>
+    <string name="answer_reply">Reply</string>
 </resources>

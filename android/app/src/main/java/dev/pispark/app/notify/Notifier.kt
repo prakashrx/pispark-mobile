@@ -8,12 +8,14 @@ import android.content.Context
 import android.content.pm.PackageManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.RemoteInput
 import dev.pispark.app.R
 import dev.pispark.app.onScreen
 import dev.pispark.app.servers.Notify
 import dev.pispark.app.servers.Server
 import dev.pispark.app.ui.Shortcut
 import dev.pispark.app.ui.openIntent
+import dev.pispark.app.web.LineAnswer
 import dev.pispark.app.web.NowLine
 
 private const val FOR_YOU = "for-you"
@@ -72,11 +74,12 @@ class Notifier(
         .setContentIntent(open(Shortcut("", null), ONGOING_ID))
         .build()
 
-    /** A server's Now, heard again: new lines are told, lines gone are taken away. */
+    /** A server's Now, heard again: new lines are told, lines gone are taken away. An app the person [muted] tells no news. */
     fun update(
         server: Server,
         now: List<NowLine>,
         notify: Notify,
+        muted: List<String> = emptyList(),
     ) {
         val before = shown[server.id].orEmpty()
         // Sessions that finished before the app was listening (or before finished ones were told) stay quiet.
@@ -85,6 +88,7 @@ class Notifier(
         val told =
             now.filter { line ->
                 notify.tells(line.kind) &&
+                    !(line.kind == "away" && line.route?.removePrefix("#/app/") in muted) &&
                     (line.kind != "away" || (!line.busy() && (line.key in before || (earlier != null && line.key !in earlier))))
             }
         heard[server.id] = now.filter { !it.busy() || it.kind != "away" }.map { it.key }.toSet()
@@ -149,8 +153,52 @@ class Notifier(
                 .setSilent(quiet)
                 .setCategory(if (line.kind == "waiting") NotificationCompat.CATEGORY_MESSAGE else NotificationCompat.CATEGORY_STATUS)
                 .setContentIntent(open(Shortcut(server.id, line.route), id))
+                .apply { line.answer?.let { answer -> actions(server, answer, id).forEach(::addAction) } }
                 .build()
         manager.notify(id, notification)
+    }
+
+    /** Answering in the notification itself: yes or no, one of the options, or a reply typed in it. */
+    private fun actions(
+        server: Server,
+        answer: LineAnswer,
+        id: Int,
+    ): List<NotificationCompat.Action> {
+        // Each action has its own request code, or Android would hand the same intent to all of them.
+        fun fixed(
+            label: String,
+            value: Any,
+            at: Int,
+        ) = NotificationCompat.Action
+            .Builder(0, label, answerIntent(context, server.origin, answer, value, id, id * 8 + at))
+            .build()
+        return when (answer.kind) {
+            "confirm" -> {
+                listOf(fixed(context.getString(R.string.answer_yes), true, 1), fixed(context.getString(R.string.answer_no), false, 2))
+            }
+
+            "select" -> {
+                answer.options.take(3).mapIndexed { at, option -> fixed(option.take(24), option, at + 1) }
+            }
+
+            "input", "reply" -> {
+                val typed = RemoteInput.Builder(TYPED).setLabel(context.getString(R.string.answer_reply)).build()
+                listOf(
+                    NotificationCompat.Action
+                        .Builder(
+                            0,
+                            context.getString(R.string.answer_reply),
+                            answerIntent(context, server.origin, answer, null, id, id * 8),
+                        ).addRemoteInput(typed)
+                        .setAllowGeneratedReplies(false)
+                        .build(),
+                )
+            }
+
+            else -> {
+                emptyList()
+            }
+        }
     }
 
     /** The group's one entry: how many things are for the person, and the first lines. */

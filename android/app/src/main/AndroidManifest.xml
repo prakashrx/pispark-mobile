@@ -42,6 +42,11 @@
             android:name=".updates.InstallResult"
             android:exported="false" />
 
+        <!-- An answer typed or picked in a notification, sent to the person's own server. -->
+        <receiver
+            android:name=".notify.AnswerReceiver"
+            android:exported="false" />
+
         <!-- Keeps a connection to the person's own PiSpark servers, so what needs them is told at once. -->
         <service
             android:name=".notify.NotifyService"
