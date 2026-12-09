@@ -36,6 +36,7 @@ import dev.pispark.app.servers.EdgeSwitch
 import dev.pispark.app.servers.Home
 import dev.pispark.app.servers.Server
 import dev.pispark.app.servers.ServerState
+import dev.pispark.app.servers.SharePicker
 import dev.pispark.app.servers.Store
 import dev.pispark.app.servers.fetchNow
 import dev.pispark.app.settings.SettingsPage
@@ -68,6 +69,7 @@ fun App(
     store: Store,
     lock: Lock,
     asked: MutableStateFlow<Shortcut?>,
+    shared: MutableStateFlow<String?>,
 ) {
     val saved by store.saved.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -79,6 +81,8 @@ fun App(
     var starts by remember { mutableStateOf(mapOf<String, String>()) }
     // A screen to show in a server already loaded (a tap on all servers): its page opens it.
     var goes by remember { mutableStateOf(mapOf<String, String>()) }
+    // Something shared from another app, on its way to the page of the server the person chose.
+    var shares by remember { mutableStateOf(mapOf<String, String>()) }
     var scanned by remember { mutableStateOf<PairingLink?>(null) }
     // What each server last said (its Now) and the screen it was on; kept while the app runs.
     var states by remember { mutableStateOf(mapOf<String, ServerState>()) }
@@ -144,6 +148,18 @@ fun App(
         }
     }
 
+    // Shared from another app: with one server it goes there; with more, the person picks one.
+    val sharing by shared.collectAsStateWithLifecycle()
+    val shareTo = { server: Server, text: String ->
+        shares = shares + (server.id to text)
+        show(server)
+        shared.value = null
+    }
+    LaunchedEffect(sharing, servers) {
+        val text = sharing ?: return@LaunchedEffect
+        if (servers.size == 1) shareTo(servers.single(), text)
+    }
+
     // A home-screen shortcut: go to its server, and its screen when it names one.
     val shortcut by asked.collectAsStateWithLifecycle()
     LaunchedEffect(shortcut, servers) {
@@ -204,6 +220,8 @@ fun App(
                         onClose = ::home,
                         go = goes[id],
                         onGone = { goes = goes - id },
+                        share = shares[id],
+                        onShared = { shares = shares - id },
                         swipe = swipe.takeIf { visible },
                         onHeard = { message ->
                             when (message) {
@@ -329,6 +347,14 @@ fun App(
                     show(server)
                 },
                 onDismiss = { scanned = null },
+            )
+        }
+        sharing?.takeIf { servers.size > 1 && !lock.locked }?.let { text ->
+            SharePicker(
+                text = text,
+                servers = servers.sortedByDescending { it.id == saved.last },
+                onPick = { shareTo(it, text) },
+                onDismiss = { shared.value = null },
             )
         }
         if (lock.locked) {

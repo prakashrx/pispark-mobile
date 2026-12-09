@@ -115,4 +115,6 @@
     <string name="answer_yes">Yes</string>
     <string name="answer_no">No</string>
     <string name="answer_reply">Reply</string>
+    <string name="share_title">Send to PiSpark</string>
+    <string name="share_hint">A new session on the server you pick, with this in it, ready to send.</string>
 </resources>

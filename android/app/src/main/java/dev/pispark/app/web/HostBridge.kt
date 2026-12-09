@@ -195,6 +195,14 @@ fun namedMessage(name: String): String =
         put("name", name.take(80))
     }.toString()
 
+/** Hands the page something shared from another app: it starts a new session's draft with it. */
+fun shareMessage(text: String): String =
+    buildJsonObject {
+        put("v", HOST_CONTRACT)
+        put("type", "share")
+        put("text", text.take(8000))
+    }.toString()
+
 /** The way back to a page that said hello; until then, and on a page without the contract, messages go nowhere. */
 class PageLink {
     internal var reply: JavaScriptReplyProxy? = null
@@ -208,10 +216,15 @@ class PageLink {
     }
 
     /** Says what the person calls this server; false when the page hasn't said hello. */
-    fun named(name: String): Boolean {
+    fun named(name: String): Boolean = post(namedMessage(name))
+
+    /** Hands the page something shared; false when the page hasn't said hello. */
+    fun share(text: String): Boolean = post(shareMessage(text))
+
+    private fun post(message: String): Boolean {
         val to = reply ?: return false
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return false
-        to.postMessage(namedMessage(name))
+        to.postMessage(message)
         return true
     }
 }

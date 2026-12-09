@@ -12,6 +12,7 @@ A small Android app for [PiSpark](https://github.com/prakashrx/pispark): it show
 - **Your names, inside PiSpark too:** the name you give a server on the phone shows at the top of its page, and PiSpark's Settings › Notifications points to the app's own.
 - **Shortcuts on the app icon:** long-press it for the screen you were on last and each of your servers.
 - **Says when a server can't be reached**, with Retry, instead of a blank page. A certificate the phone doesn't trust is refused.
+- **Share into PiSpark:** share a link or some text from any app; pick the server in Android's sheet and it starts a new session there with it, ready to send.
 - **Files:** pick one or several files to attach; downloads go to Downloads.
 
 Everything you see inside a server is that server's PiSpark, so every PiSpark update, and every extension's own screens, reach the app without an app update.
