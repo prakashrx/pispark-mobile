@@ -22,9 +22,28 @@ data class ServerNow(
     val failed: Int = 0,
     val live: Boolean = false,
     val items: List<NowLine> = emptyList(),
+    val working: List<NowLine> = emptyList(),
+    val apps: List<HostApp> = emptyList(),
+    /** Apps whose news never notifies, on every device. */
+    val muted: List<String> = emptyList(),
 ) {
-    val now get() = NowState(waiting, failed, live, items)
+    val now get() = NowState(waiting, failed, live, items, working)
 }
+
+/** An app on a server (PiSpark's `HostApp`). */
+@Serializable
+data class HostApp(
+    val id: String,
+    val name: String,
+    /** Where it opens, as the page's address. */
+    val route: String,
+    /** Its icon, as a path on its server. */
+    val icon: String? = null,
+    /** Its notes not seen yet. */
+    val count: Int = 0,
+    /** How it stands ("" at rest). */
+    val state: String = "",
+)
 
 private val json = Json { ignoreUnknownKeys = true }
 private const val ANSWER_MAX = 64 * 1024

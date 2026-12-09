@@ -41,6 +41,10 @@ data class NowLine(
     val route: String? = null,
     /** How its session stands now (PiSpark's `SessionState`: "" at rest, "working"…); null from a PiSpark from before. */
     val state: String? = null,
+    /** Its source's icon, as a path on its server; null when it has none. */
+    val icon: String? = null,
+    /** When it happened (ISO 8601). */
+    val at: String? = null,
 )
 
 /** What a server's mark shows, and the first lines of its Now. */
@@ -50,6 +54,8 @@ data class NowState(
     val failed: Int = 0,
     val live: Boolean = false,
     val items: List<NowLine> = emptyList(),
+    /** What is at work now, newest first; empty from a PiSpark from before. */
+    val working: List<NowLine> = emptyList(),
 )
 
 /** What a server's page tells the app. */
