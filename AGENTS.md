@@ -47,7 +47,7 @@ cd android
 
 Kotlin warnings and lint warnings fail the build. Format with `./gradlew spotlessApply` (ktlint, 140 columns). CI runs the same on every pull request; Actions are pinned to commits, the Gradle wrapper is validated, and Dependabot proposes updates weekly after a 7-day cooldown.
 
-Before a change counts as done, try it on an emulator (or a phone) against a real PiSpark: `adb reverse tcp:5200 tcp:5200` and add `http://127.0.0.1:5200` in a debug build. Say what you tested live and what only automatically.
+Before a change counts as done, try it on an emulator (or a phone) against a real PiSpark: `adb reverse tcp:5200 tcp:5200` and add `http://127.0.0.1:5200` in a debug build. Also start a shrunk release build (`assembleRelease`, signed with the debug key by `apksigner`) on the emulator before a new dependency ships: R8 strips what a library reads by name, and only a release build shows it. Say what you tested live and what only automatically.
 
 ## Releases
 

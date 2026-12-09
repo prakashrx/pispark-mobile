@@ -93,6 +93,9 @@ dependencies {
     // The home-screen widget, in Compose like the rest of the app (the person chose Glance).
     implementation(libs.glance.appwidget)
     implementation(libs.glance.material3)
+    // Glance pulls in WorkManager 2.7, whose old database is stripped from a shrunk release build and crashes it
+    // at start: the current WorkManager keeps what it needs.
+    implementation(libs.work.runtime)
 
     testImplementation(libs.junit)
 }
