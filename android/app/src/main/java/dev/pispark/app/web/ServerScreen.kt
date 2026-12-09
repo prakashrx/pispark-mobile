@@ -60,6 +60,7 @@ import dev.pispark.app.BuildConfig
 import dev.pispark.app.R
 import dev.pispark.app.servers.Server
 import dev.pispark.app.ui.SystemBarIcons
+import kotlinx.coroutines.delay
 
 /** Why a server's page isn't showing. */
 private enum class Problem { Unreachable, Untrusted, Stopped }
@@ -79,6 +80,8 @@ fun ServerScreen(
     onClose: () -> Unit,
     go: String? = null,
     onGone: () -> Unit = {},
+    share: String? = null,
+    onShared: () -> Unit = {},
     onHeard: (FromPage) -> Unit = {},
     swipe: Swipe? = null,
 ) {
@@ -146,6 +149,14 @@ fun ServerScreen(
         val route = go ?: return@LaunchedEffect
         if (!page.open(route)) webView.loadUrl("${server.origin}/$route")
         onGone()
+    }
+    // Something shared from another app: given to the page once it has said hello (it may still be loading).
+    LaunchedEffect(share, page) {
+        val text = share ?: return@LaunchedEffect
+        repeat(50) {
+            if (page.share(text)) return@LaunchedEffect onShared()
+            delay(200)
+        }
     }
     // Back goes back in the page until its home; from there it goes to all servers, not through every page before.
     BackHandler(enabled = visible) { if (problem == null && !atHome && webView.canGoBack()) webView.goBack() else onClose() }

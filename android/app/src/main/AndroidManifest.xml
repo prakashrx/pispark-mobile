@@ -36,10 +36,21 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Share a link or some text from any app into a new PiSpark session. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
         <receiver
             android:name=".updates.InstallResult"
+            android:exported="false" />
+
+        <!-- An answer typed or picked in a notification, sent to the person's own server. -->
+        <receiver
+            android:name=".notify.AnswerReceiver"
             android:exported="false" />
 
         <!-- Keeps a connection to the person's own PiSpark servers, so what needs them is told at once. -->

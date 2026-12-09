@@ -21,6 +21,9 @@ class MainActivity : FragmentActivity() {
     /** Where a home-screen shortcut asked to go, until the app has gone there. */
     private val asked = MutableStateFlow<Shortcut?>(null)
 
+    /** Text shared from another app, until the person has chosen where it goes. */
+    private val shared = MutableStateFlow<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -28,8 +31,11 @@ class MainActivity : FragmentActivity() {
         val store = store
         val lock = Lock(this, store)
         lifecycle.addObserver(lock)
-        if (savedInstanceState == null) asked.value = shortcutOf(intent)
-        setContent { PiSparkTheme { App(store, lock, asked) } }
+        if (savedInstanceState == null) {
+            asked.value = shortcutOf(intent)
+            shared.value = sharedText(intent)
+        }
+        setContent { PiSparkTheme { App(store, lock, asked, shared) } }
     }
 
     override fun onResume() {
@@ -45,5 +51,19 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         shortcutOf(intent)?.let { asked.value = it }
+        sharedText(intent)?.let { shared.value = it }
     }
+}
+
+/** What another app shared: its text (a link, a passage) after its subject when it gives one. */
+fun sharedText(intent: Intent?): String? {
+    if (intent?.action != Intent.ACTION_SEND) return null
+    val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+    val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
+    return listOf(subject, text)
+        .filter { it.isNotEmpty() }
+        .distinct()
+        .joinToString("\n")
+        .take(8000)
+        .ifEmpty { null }
 }
