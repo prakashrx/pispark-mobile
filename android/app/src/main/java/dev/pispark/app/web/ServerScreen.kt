@@ -1,15 +1,18 @@
 package dev.pispark.app.web
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Environment
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
 import android.webkit.URLUtil
@@ -23,6 +26,7 @@ import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -108,6 +112,23 @@ fun ServerScreen(
         }
     }
 
+    // A page asking for the microphone: Android asks the person the first time, then the page gets it while it records.
+    var pendingMic by remember { mutableStateOf<Pair<PermissionRequest, Array<String>>?>(null) }
+    val micAsk =
+        rememberLauncherForActivityResult(RequestPermission()) { granted ->
+            pendingMic?.let { (request, resources) -> if (granted) request.grant(resources) else request.deny() }
+            pendingMic = null
+        }
+    val askMic by rememberUpdatedState { request: PermissionRequest, resources: Array<String> ->
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            request.grant(resources)
+        } else {
+            pendingMic?.first?.deny()
+            pendingMic = request to resources
+            micAsk.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
     val heard by rememberUpdatedState(onHeard)
     val page = remember(server.id, attempt) { PageLink() }
     val frame = remember(server.id, attempt) { SwipeFrame(context) }
@@ -121,6 +142,7 @@ fun ServerScreen(
                 onProblem = { problem = it },
                 onPageColor = { pageColor = it },
                 onPickFiles = { callback, intent -> pickFiles(callback, intent) },
+                onAskMic = { request, resources -> askMic(request, resources) },
             ).apply {
                 attachHost(this, server.origin, page) { message ->
                     when (message) {
@@ -224,6 +246,7 @@ private fun serverWebView(
     onProblem: (Problem) -> Unit,
     onPageColor: (Int) -> Unit,
     onPickFiles: (ValueCallback<Array<Uri>>, Intent) -> Boolean,
+    onAskMic: (PermissionRequest, Array<String>) -> Unit,
 ): WebView =
     WebView(context).apply {
         // Without a fixed size the page's viewport units (PiSpark's 100dvh) measure 0 and nothing shows.
@@ -254,6 +277,11 @@ private fun serverWebView(
                         if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                     },
                 )
+
+                override fun onPermissionRequest(request: PermissionRequest) {
+                    val grantable = grantableFor(request.origin.toString(), origin, request.resources)
+                    if (grantable.isEmpty()) request.deny() else onAskMic(request, grantable)
+                }
             }
         setDownloadListener { url, userAgent, disposition, mime, _ ->
             if (navigationFor(url, origin) == Navigation.InApp) download(context, url, userAgent, disposition, mime)
