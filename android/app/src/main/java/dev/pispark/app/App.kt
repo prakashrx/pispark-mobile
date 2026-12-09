@@ -138,7 +138,8 @@ fun App(
                 val answer = fetchNow(server.origin)
                 answer?.let { store.nameFromServer(server.id, it.name) }
                 states =
-                    states + (server.id to (answer?.let { ServerState.Known(it.now, it.version, it.update) } ?: ServerState.Unreachable))
+                    states +
+                    (server.id to (answer?.let { ServerState.Known(it.now, it.version, it.update, it.apps) } ?: ServerState.Unreachable))
             }
         }
     }
@@ -213,7 +214,14 @@ fun App(
                                 is FromPage.Now -> {
                                     // The page says how it stands; what it runs is still what it last said.
                                     val known = states[id] as? ServerState.Known
-                                    states = states + (id to ServerState.Known(message.now, known?.version.orEmpty(), known?.update))
+                                    val heard =
+                                        ServerState.Known(
+                                            message.now,
+                                            known?.version.orEmpty(),
+                                            known?.update,
+                                            known?.apps.orEmpty(),
+                                        )
+                                    states = states + (id to heard)
                                 }
 
                                 is FromPage.Where -> {

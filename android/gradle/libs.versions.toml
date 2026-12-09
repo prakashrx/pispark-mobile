@@ -9,6 +9,7 @@ webkit = "1.18.0"
 serialization = "1.13.0"
 camerax = "1.7.0"
 zxing = "3.5.4"
+coil = "3.7.0"
 spotless = "8.12.0"
 ktlint = "1.8.0"
 junit = "4.13.2"
@@ -26,6 +27,8 @@ camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "cam
 camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
 camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
+coil-svg = { module = "io.coil-kt.coil3:coil-svg", version.ref = "coil" }
 junit = { module = "junit:junit", version.ref = "junit" }
 
 [plugins]

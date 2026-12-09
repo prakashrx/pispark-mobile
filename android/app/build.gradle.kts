@@ -87,6 +87,9 @@ dependencies {
     implementation(libs.camera.lifecycle)
     implementation(libs.camera.view)
     implementation(libs.zxing.core)
+    // App and agent icons are SVG or PNG from each server: Coil draws both (its SVG decoder), fetched by the app itself.
+    implementation(libs.coil.compose)
+    implementation(libs.coil.svg)
 
     testImplementation(libs.junit)
 }

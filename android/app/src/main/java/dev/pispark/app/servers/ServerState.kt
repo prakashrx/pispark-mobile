@@ -30,11 +30,12 @@ sealed interface ServerState {
 
     data object Unreachable : ServerState
 
-    /** Its Now, and the PiSpark [version] it runs with a newer one ready to install ([update]) when it says so. */
+    /** Its Now, and the PiSpark [version] it runs with a newer one ready to install ([update]) when it says so, and its [apps]. */
     data class Known(
         val now: NowState,
         val version: String = "",
         val update: String? = null,
+        val apps: List<HostApp> = emptyList(),
     ) : ServerState
 }
 

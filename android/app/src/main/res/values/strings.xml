@@ -103,4 +103,13 @@
         <item quantity="one">A run didn\'t work</item>
         <item quantity="other">%1$d runs didn\'t work</item>
     </plurals>
+    <string name="tab_now">Now</string>
+    <string name="tab_apps">Apps</string>
+    <string name="now_working">At work</string>
+    <string name="now_away">Since you looked</string>
+    <string name="now_quiet">Nothing needs you. What waits for you, works or finishes on any server shows here.</string>
+    <string name="ago_now">now</string>
+    <string name="apps_all">All</string>
+    <string name="apps_none">No apps yet. An app made on a server shows here.</string>
+    <string name="app_pin">Add to home screen</string>
 </resources>

@@ -1,5 +1,7 @@
 package dev.pispark.app.servers
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -9,9 +11,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -20,10 +24,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -32,11 +41,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -56,12 +67,19 @@ import dev.pispark.app.updates.updateLabel
 import dev.pispark.app.web.NowLine
 import dev.pispark.app.web.forgetOrigin
 
-/** How many of the things that need the person show here; each server's line counts all of its own. */
-private const val NEEDS_SHOWN = 4
+/** Home's three tabs, as Android's own bottom bar: what is happening, the apps, the servers. */
+private enum class Tab(
+    @StringRes val label: Int,
+    @DrawableRes val icon: Int,
+) {
+    Now(R.string.tab_now, R.drawable.ic_now),
+    Apps(R.string.tab_apps, R.drawable.ic_apps),
+    Servers(R.string.servers_label, R.drawable.ic_server),
+}
 
 /**
- * All servers: what needs the person across every server first (a tap goes straight to it), then each
- * server with how it stands. A long-press renames or removes one. Adding and settings are quiet icons up top.
+ * Home, across every server: Now (what wants the person, what is at work, what is new), Apps (every app,
+ * one grid) and Servers (each server, how it stands; a long-press for its sheet). Settings is a quiet icon up top.
  */
 @Composable
 fun Home(
@@ -77,62 +95,79 @@ fun Home(
     offer: Boolean,
     notify: Notify,
 ) {
+    var tab by rememberSaveable { mutableStateOf(Tab.Now) }
     var acting by remember { mutableStateOf<Server?>(null) }
     val turnOn = rememberTurnOn()
     var renaming by remember { mutableStateOf<Server?>(null) }
     var removing by remember { mutableStateOf<Server?>(null) }
-    val allNeeds =
-        servers.flatMap { server ->
-            ((states[server.id] as? ServerState.Known)?.now?.items.orEmpty())
-                .filter { it.kind == "waiting" || it.kind == "failed" }
-                .map { server to it }
-        }
-    val needs = allNeeds.take(NEEDS_SHOWN)
+    val now = combinedNow(servers, states)
 
     SystemBarIcons(MaterialTheme.colorScheme.background)
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Mark(24.dp)
-                Spacer(Modifier.weight(1f))
-                IconAction(R.drawable.ic_plus, stringResource(R.string.add_server), onAdd)
+                Text(stringResource(tab.label), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+                if (tab == Tab.Servers) IconAction(R.drawable.ic_plus, stringResource(R.string.add_server), onAdd)
                 IconAction(R.drawable.ic_settings, stringResource(R.string.settings), onSettings)
             }
-            LazyColumn(Modifier.weight(1f).padding(horizontal = 20.dp)) {
-                item {
-                    Text(
-                        stringResource(R.string.servers_label),
-                        style = MaterialTheme.typography.headlineMedium,
-                        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
-                    )
-                }
-                if (offer) {
-                    item { NotifyOffer(onOn = turnOn, onLater = { store.setNotify { it.copy(offered = true) } }) }
-                }
-                if (needs.isNotEmpty()) {
-                    item { SectionLabel(stringResource(R.string.needs_you), end = allNeeds.size.toString()) }
-                    items(needs, key = { (server, line) -> server.id + line.key }) { (server, line) ->
-                        NeedLine(server, line, last = line == needs.last().second, onOpen = { onOpen(server, line.route) })
+            Box(Modifier.weight(1f)) {
+                when (tab) {
+                    Tab.Now -> {
+                        NowTab(now, onOpen) {
+                            if (offer) item { NotifyOffer(onOn = turnOn, onLater = { store.setNotify { it.copy(offered = true) } }) }
+                        }
                     }
-                    item { SectionLabel(stringResource(R.string.servers_label), Modifier.padding(top = 8.dp)) }
-                } else {
-                    item { Spacer(Modifier.size(12.dp)) }
-                }
-                items(servers, key = { it.id }) { server ->
-                    ServerRow(
-                        server,
-                        state = states[server.id],
-                        muted = notify.on && server.id in notify.off,
-                        last = server == servers.last(),
-                        onOpen = { onOpen(server, null) },
-                        onUpdate = { onOpen(server, ServerPage.ABOUT) },
-                        onActions = { acting = server },
-                    )
+
+                    Tab.Apps -> {
+                        AppsTab(allApps(servers, states), servers, onOpen) {}
+                    }
+
+                    Tab.Servers -> {
+                        LazyColumn(Modifier.padding(horizontal = 20.dp)) {
+                            item { Spacer(Modifier.size(8.dp)) }
+                            items(servers, key = { it.id }) { server ->
+                                ServerRow(
+                                    server,
+                                    state = states[server.id],
+                                    muted = notify.on && server.id in notify.off,
+                                    last = server == servers.last(),
+                                    onOpen = { onOpen(server, null) },
+                                    onUpdate = { onOpen(server, ServerPage.ABOUT) },
+                                    onActions = { acting = server },
+                                )
+                            }
+                        }
+                    }
                 }
             }
             update?.let {
-                TextButton(onClick = { onUpdate(it) }, modifier = Modifier.align(Alignment.End).padding(end = 8.dp, bottom = 8.dp)) {
+                TextButton(onClick = { onUpdate(it) }, modifier = Modifier.align(Alignment.End).padding(end = 8.dp)) {
                     Text(updateLabel(it, updating), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            NavigationBar {
+                Tab.entries.forEach { each ->
+                    // Only Now carries a count: how many things want the person, on every server.
+                    val count = if (each == Tab.Now) now.needs.size else 0
+                    NavigationBarItem(
+                        selected = tab == each,
+                        onClick = { tab = each },
+                        icon = {
+                            BadgedBox(badge = {
+                                if (count >
+                                    0
+                                ) {
+                                    Badge(
+                                        containerColor = Signal.waiting,
+                                        contentColor = MaterialTheme.colorScheme.surface,
+                                    ) { Text(count.toString()) }
+                                }
+                            }) {
+                                Icon(painterResource(each.icon), null, modifier = Modifier.size(22.dp))
+                            }
+                        },
+                        label = { Text(stringResource(each.label)) },
+                    )
                 }
             }
         }
@@ -170,39 +205,6 @@ fun Home(
             },
             dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.cancel)) } },
         )
-    }
-}
-
-@Composable
-private fun NeedLine(
-    server: Server,
-    line: NowLine,
-    last: Boolean,
-    onOpen: () -> Unit,
-) {
-    val color = if (line.kind == "failed") Signal.failed else Signal.waiting
-    Box {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 60.dp)
-                .combinedClickable(onClick = onOpen)
-                .padding(vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(Modifier.padding(top = 7.dp).size(8.dp).background(color, CircleShape))
-            Column(Modifier.weight(1f)) {
-                Text(line.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(
-                    listOfNotNull(server.name, line.source, line.detail.takeIf { it.isNotBlank() }).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        if (!last) HorizontalDivider(Modifier.align(Alignment.BottomStart), color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
