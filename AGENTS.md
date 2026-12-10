@@ -14,12 +14,12 @@ A thin native shell around PiSpark's web UI. **Pi runs the agent, PiSpark hosts 
 android/app/src/main/java/dev/pispark/app/
   MainActivity.kt   the one Activity: edge to edge, the lock, the Compose content
   App.kt            the app's pages or the servers kept loaded (the latest few); the lock on top
-  servers/          Address (what may be opened), Store (saved.json), Home (its tabs: NowTab, AppsTab, the servers), ServerActions (a server's long-press sheet), ServerNow, EdgeSwitch (the edge handles)
+  servers/          Address (what may be opened), Store (saved.json), Home (its tabs: NowTab, AppsTab, the servers), ServerActions (a server's long-press sheet), ServerSwitcher (switching from inside a server), ServerNow, EdgeSwitch (the edge handles)
   widget/           NeedsWidget (the home-screen widget, Glance: what needs you, from what the app last heard)
   notify/           NotifyService (a connection to each server's /api/live; reads /api/now on a change), Notifier (the grouped notifications), Notifications (start, stop, the 15-minute check, battery), TurnOn
   pairing/          FirstRun, Scanner (CameraX + ZXing), PairingLink, ConfirmPairing + Pair, AddressPage
-  settings/         SettingsPage (the lock, the version)
-  web/              ServerScreen (the WebView), HostBridge (host contract), Navigation (which links stay), Forget
+  settings/         SettingsPage (notifications, the lock), AboutPage (the version, what's new, the update), Rows (their shared rows)
+  web/              ServerScreen (the WebView), HostBridge (host contract), Command (PiSpark's commands, as the page's sign-in), Navigation (which links stay), Forget
   lock/             Lock (biometric prompt, when to ask), LockScreen
   ui/               Theme (PiSpark's colours and Inter), AgentIcon (an app's icon from its server, drawn by Coil), shared parts, app-icon shortcuts, server colours, system-bar icons
   updates/          Asks GitHub for a newer release (releases only); Install hands its APK to Android's installer
@@ -51,7 +51,7 @@ Before a change counts as done, try it on an emulator (or a phone) against a rea
 
 ## Releases
 
-A push to `main` that passes CI with a new version in `VERSION` (major.minor.patch) is released by `.github/workflows/release.yml` as `v<VERSION>`; one that keeps the version releases nothing. Raise `VERSION` in the change that should ship (patch for fixes, minor for features). The version code is the workflow's run number. Releases are signed with the release key from Actions secrets, signature checked, attested. Never weaken those steps, and never print or commit the key or its password.
+A push to `main` that passes CI with a new version in `VERSION` (major.minor.patch) is released by `.github/workflows/release.yml` as `v<VERSION>`; one that keeps the version releases nothing. Raise `VERSION` in the change that should ship (patch for fixes, minor for features), and write `notes/<VERSION>.md`: what's new for the person, one `- ` line each, in plain words (CI refuses a version without it). The release shows it, and the app's About lists it. The version code is the workflow's run number. Releases are signed with the release key from Actions secrets, signature checked, attested. Never weaken those steps, and never print or commit the key or its password.
 
 ## Delivery
 

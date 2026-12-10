@@ -3,19 +3,20 @@ package dev.pispark.app.servers
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -39,7 +40,10 @@ sealed interface ServerState {
     ) : ServerState
 }
 
-/** A server's state in words, and the colour they take (none when all is quiet). Colour never says more than the words. */
+/**
+ * A server's state in words, and the colour they take (none when all is quiet): what wants the person first,
+ * else what works and what is new there ("1 working · 2 new"). Colour never says more than the words.
+ */
 @Composable
 fun describe(state: ServerState?): Pair<String, Color?> =
     when (state) {
@@ -53,43 +57,78 @@ fun describe(state: ServerState?): Pair<String, Color?> =
 
         is ServerState.Known -> {
             val now = state.now
+            val working = now.working.size
+            val new = now.items.count { it.kind == "away" }
+            val busy =
+                listOfNotNull(
+                    pluralStringResource(R.plurals.server_working_count, working, working).takeIf { working > 0 },
+                    pluralStringResource(R.plurals.server_new_count, new, new).takeIf { new > 0 },
+                ).joinToString(" · ")
             when {
                 now.waiting > 0 -> pluralStringResource(R.plurals.server_waiting, now.waiting, now.waiting) to Signal.waiting
+
                 now.failed > 0 -> pluralStringResource(R.plurals.server_failed, now.failed, now.failed) to Signal.failed
-                now.live -> stringResource(R.string.server_working) to MaterialTheme.colorScheme.primary
+
+                busy.isNotEmpty() -> busy to null
+
+                // A PiSpark from before says only that something works, not what.
+                now.live -> stringResource(R.string.server_working) to null
+
                 else -> stringResource(R.string.server_quiet) to null
             }
         }
     }
 
-/** A server's calm tile: a server glyph, with a thin line of the server's colour along its foot. */
+/** The dot on a server's tile: how it stands at a glance, with [describe]'s words beside it. */
+@Composable
+private fun dotOf(state: ServerState): Color =
+    when {
+        state !is ServerState.Known -> MaterialTheme.colorScheme.outline
+        state.now.waiting > 0 -> Signal.waiting
+        state.now.failed > 0 -> Signal.failed
+        else -> Signal.reached
+    }
+
+/**
+ * A server's tile: its initial in the server's own colour, and when [state] is given, a dot at its corner for
+ * how it stands. [dim] for a server that can't be reached.
+ */
 @Composable
 fun ServerGlyph(
     server: Server,
+    state: ServerState? = null,
     dim: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(10.dp)
-    Box(
-        Modifier
-            .size(36.dp)
-            .alpha(if (dim) 0.55f else 1f)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painterResource(R.drawable.ic_server),
-            null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-        )
+    val shape = RoundedCornerShape(12.dp)
+    Box(Modifier.size(40.dp).alpha(if (dim) 0.55f else 1f)) {
         Box(
             Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(3.dp)
-                .background(serverColor(server.color)),
-        )
+                .fillMaxSize()
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                server.name
+                    .trim()
+                    .take(1)
+                    .uppercase()
+                    .ifEmpty { "·" },
+                style = MaterialTheme.typography.titleMedium,
+                color = serverColor(server.color),
+            )
+        }
+        state?.takeIf { it != ServerState.Asking }?.let {
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 3.dp, y = 3.dp)
+                    .size(13.dp)
+                    .background(MaterialTheme.colorScheme.background, CircleShape)
+                    .padding(2.5.dp)
+                    .background(dotOf(it), CircleShape),
+            )
+        }
     }
 }

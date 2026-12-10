@@ -48,15 +48,20 @@ data class Notify(
 }
 
 /**
- * Everything the app keeps: the servers, the one open [last] (the app opens on it), whether it locks, and
- * notifications. Nothing secret: sign-ins are the WebView's cookies.
+ * Everything the app keeps: the servers, the one open [last] (the app opens on it), the screen each was on
+ * last ([places], so opening one goes back there), whether it locks, and notifications. [hidden]: the update
+ * whose line on Now was swiped away; [ran]: the version that ran last, to say once that an update went in.
+ * Nothing secret: sign-ins are the WebView's cookies.
  */
 @Serializable
 data class Saved(
     val servers: List<Server> = emptyList(),
     val last: String? = null,
+    val places: Map<String, String> = emptyMap(),
     val lock: Boolean = true,
     val notify: Notify = Notify(),
+    val hidden: String? = null,
+    val ran: String? = null,
 )
 
 /** How many colours servers take turns with (the palette itself is in the UI). */
@@ -117,11 +122,24 @@ class Store(
             saved.copy(
                 servers = saved.servers.filterNot { it.id == id },
                 last = saved.last.takeUnless { it == id },
+                places = saved.places - id,
                 notify = saved.notify.copy(off = saved.notify.off - id),
             )
         }
 
     fun setLast(id: String?) = change { it.copy(last = id) }
+
+    /** The screen a server is on ([route], the part after its address), to open it there next time. */
+    fun setPlace(
+        id: String,
+        route: String,
+    ) {
+        if (state.value.places[id] != route) change { it.copy(places = it.places + (id to route)) }
+    }
+
+    fun hideUpdate(version: String) = change { it.copy(hidden = version) }
+
+    fun setRan(version: String) = change { it.copy(ran = version) }
 
     fun setLock(on: Boolean) = change { it.copy(lock = on) }
 

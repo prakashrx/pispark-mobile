@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,19 +35,29 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -62,10 +73,13 @@ import dev.pispark.app.ui.SectionLabel
 import dev.pispark.app.ui.Signal
 import dev.pispark.app.ui.SystemBarIcons
 import dev.pispark.app.updates.Update
-import dev.pispark.app.updates.Updating
-import dev.pispark.app.updates.updateLabel
 import dev.pispark.app.web.NowLine
 import dev.pispark.app.web.forgetOrigin
+import dev.pispark.app.web.seenCommand
+import dev.pispark.app.web.sendCommand
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Home's three tabs, as Android's own bottom bar: what is happening, the apps, the servers. */
 private enum class Tab(
@@ -86,11 +100,12 @@ fun Home(
     servers: List<Server>,
     states: Map<String, ServerState>,
     update: Update?,
-    updating: Updating?,
+    updated: String?,
+    onUpdatedSaid: () -> Unit,
     onOpen: (Server, route: String?) -> Unit,
     onAdd: () -> Unit,
     onSettings: () -> Unit,
-    onUpdate: (Update) -> Unit,
+    onAbout: () -> Unit,
     store: Store,
     offer: Boolean,
     notify: Notify,
@@ -100,7 +115,40 @@ fun Home(
     val turnOn = rememberTurnOn()
     var renaming by remember { mutableStateOf<Server?>(null) }
     var removing by remember { mutableStateOf<Server?>(null) }
-    val now = combinedNow(servers, states)
+    // What the person cleared, shown gone at once; it is told to its server once Undo has passed.
+    var cleared by remember { mutableStateOf(setOf<String>()) }
+    val now = combinedNow(servers, states, cleared)
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val undo = stringResource(R.string.undo)
+    val resources = LocalResources.current
+    val clear = { lines: List<ServerLine> ->
+        val keys = lines.map { it.cleared }.toSet()
+        cleared = cleared + keys
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val result =
+                snackbar.showSnackbar(
+                    resources.getQuantityString(R.plurals.cleared, lines.size, lines.size),
+                    undo,
+                    duration = SnackbarDuration.Short,
+                )
+            if (result == SnackbarResult.ActionPerformed) {
+                cleared = cleared - keys
+            } else {
+                withContext(Dispatchers.IO) { lines.forEach { sendCommand(it.server.origin, seenCommand(it.line.key)) } }
+            }
+        }
+        Unit
+    }
+    // Back from an update: said once, with the way to what came with it.
+    val whatsNew = stringResource(R.string.whats_new)
+    val updatedWords = updated?.let { stringResource(R.string.updated, it) }
+    LaunchedEffect(Unit) {
+        val words = updatedWords ?: return@LaunchedEffect
+        onUpdatedSaid()
+        if (snackbar.showSnackbar(words, whatsNew, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onAbout()
+    }
 
     SystemBarIcons(MaterialTheme.colorScheme.background)
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -113,7 +161,12 @@ fun Home(
             Box(Modifier.weight(1f)) {
                 when (tab) {
                     Tab.Now -> {
-                        NowTab(now, onOpen) {
+                        NowTab(now, onOpen, onClear = clear) {
+                            update?.let {
+                                item(
+                                    key = "update",
+                                ) { UpdateNotice(it, onOpen = onAbout, onHide = { store.hideUpdate(it.version) }) }
+                            }
                             if (offer) item { NotifyOffer(onOn = turnOn, onLater = { store.setNotify { it.copy(offered = true) } }) }
                         }
                     }
@@ -130,7 +183,6 @@ fun Home(
                                     server,
                                     state = states[server.id],
                                     muted = notify.on && server.id in notify.off,
-                                    last = server == servers.last(),
                                     onOpen = { onOpen(server, null) },
                                     onUpdate = { onOpen(server, ServerPage.ABOUT) },
                                     onActions = { acting = server },
@@ -140,11 +192,7 @@ fun Home(
                     }
                 }
             }
-            update?.let {
-                TextButton(onClick = { onUpdate(it) }, modifier = Modifier.align(Alignment.End).padding(end = 8.dp)) {
-                    Text(updateLabel(it, updating), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            SnackbarHost(snackbar)
             NavigationBar {
                 Tab.entries.forEach { each ->
                     // Only Now carries a count: how many things want the person, on every server.
@@ -214,7 +262,6 @@ private fun ServerRow(
     server: Server,
     state: ServerState?,
     muted: Boolean,
-    last: Boolean,
     onOpen: () -> Unit,
     onUpdate: () -> Unit,
     onActions: () -> Unit,
@@ -224,12 +271,7 @@ private fun ServerRow(
     val known = state as? ServerState.Known
     val more = stringResource(R.string.server_more)
     val unreachable = state == ServerState.Unreachable
-    // What it runs, small and muted after how it stands, so different versions are easy to spot.
-    val after =
-        listOfNotNull(
-            known?.version?.takeIf { it.isNotEmpty() },
-            stringResource(R.string.server_muted).takeIf { muted },
-        )
+    val after = listOfNotNull(stringResource(R.string.server_muted).takeIf { muted })
     Box {
         Row(
             Modifier
@@ -245,7 +287,7 @@ private fun ServerRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            ServerGlyph(server, dim = unreachable)
+            ServerGlyph(server, state, dim = unreachable)
             Column(Modifier.weight(1f)) {
                 Text(
                     server.name,
@@ -277,7 +319,46 @@ private fun ServerRow(
                 TextButton(onClick = onUpdate) { Text(stringResource(R.string.server_update_short)) }
             }
         }
-        if (!last) HorizontalDivider(Modifier.align(Alignment.BottomStart), color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+/** A newer app is ready: one quiet line at the top of Now, to what's new and the update. A swipe hides it until the next one. */
+@Composable
+private fun UpdateNotice(
+    update: Update,
+    onOpen: () -> Unit,
+    onHide: () -> Unit,
+) {
+    val state = rememberSwipeToDismissBoxState()
+    LaunchedEffect(state.currentValue) { if (state.currentValue != SwipeToDismissBoxValue.Settled) onHide() }
+    SwipeToDismissBox(state = state, backgroundContent = {}) {
+        Box(Modifier.background(MaterialTheme.colorScheme.background)) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClick = onOpen),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_download),
+                    null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    stringResource(R.string.update_notice, update.version),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    stringResource(R.string.update_notice_open),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            HorizontalDivider(Modifier.align(Alignment.BottomStart), color = MaterialTheme.colorScheme.outlineVariant)
+        }
     }
 }
 

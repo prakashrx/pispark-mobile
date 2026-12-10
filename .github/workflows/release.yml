@@ -88,6 +88,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # What's new (the app's About reads its "- " lines), then how to install.
+          { cat "notes/$VERSION_NAME.md"; echo; echo "Install: open pispark-$VERSION_NAME.apk on your phone. Signing certificate SHA-256: 69:80:F0:15:FB:E5:69:53:54:89:FB:3F:55:33:6B:D1:4F:B5:3A:7F:43:02:9D:C8:C5:33:72:1E:F8:35:0D:13"; } > "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION_NAME" "$RUNNER_TEMP"/out/* --repo "$GITHUB_REPOSITORY" --target "$SHA" \
-            --title "PiSpark for Android $VERSION_NAME" --generate-notes \
-            --notes "Install: open pispark-$VERSION_NAME.apk on your phone. Signing certificate SHA-256: 69:80:F0:15:FB:E5:69:53:54:89:FB:3F:55:33:6B:D1:4F:B5:3A:7F:43:02:9D:C8:C5:33:72:1E:F8:35:0D:13"
+            --title "PiSpark for Android $VERSION_NAME" --generate-notes --notes-file "$RUNNER_TEMP/notes.md"
