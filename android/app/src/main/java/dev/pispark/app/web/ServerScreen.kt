@@ -61,7 +61,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import dev.pispark.app.BuildConfig
 import dev.pispark.app.R
 import dev.pispark.app.servers.Server
@@ -201,6 +205,20 @@ fun ServerScreen(
     LifecycleResumeEffect(webView) {
         readPageColor(webView) { pageColor = it }
         onPauseOrDispose { CookieManager.getInstance().flush() }
+    }
+    // Only the page on screen runs as shown: one kept behind it, or every page while the app is away, is paused
+    // (hidden to itself, so it doesn't tell its server the person is looking, and its animations stop).
+    val started =
+        LocalLifecycleOwner.current.lifecycle
+            .currentStateAsState()
+            .value
+            .isAtLeast(Lifecycle.State.STARTED)
+    LaunchedEffect(webView, visible, started) { if (visible && started) webView.onResume() else webView.onPause() }
+    // Away from the screen, no page's JavaScript timers run at all (they are shared by every page).
+    LifecycleStartEffect(webView) {
+        webView.resumeTimers()
+        // Only when the app goes: a page closed while it is on screen leaves the others running.
+        onStopOrDispose { if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) webView.pauseTimers() }
     }
     // Asked to show one of the page's screens (from all servers): the page opens it itself, or loads it when it can't be asked.
     LaunchedEffect(go, webView) {
