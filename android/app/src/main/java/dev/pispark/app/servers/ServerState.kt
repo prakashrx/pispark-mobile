@@ -25,11 +25,12 @@ import dev.pispark.app.ui.Signal
 import dev.pispark.app.ui.serverColor
 import dev.pispark.app.web.NowState
 
-/** What the app knows of a server's state: its Now once heard, or that it couldn't be reached. */
+/** What the app knows of a server's state, once heard: its Now, that it couldn't be reached, or that it needs pairing again. */
 sealed interface ServerState {
-    data object Asking : ServerState
-
     data object Unreachable : ServerState
+
+    /** It answers, but no longer to this phone's sign-in: it needs pairing again. */
+    data object SignedOut : ServerState
 
     /** Its Now, and the PiSpark [version] it runs with a newer one ready to install ([update]) when it says so, and its [apps]. */
     data class Known(
@@ -37,6 +38,8 @@ sealed interface ServerState {
         val version: String = "",
         val update: String? = null,
         val apps: List<HostApp> = emptyList(),
+        /** Apps whose news never notifies. */
+        val muted: List<String> = emptyList(),
     ) : ServerState
 }
 
@@ -47,12 +50,16 @@ sealed interface ServerState {
 @Composable
 fun describe(state: ServerState?): Pair<String, Color?> =
     when (state) {
-        null, ServerState.Asking -> {
+        null -> {
             stringResource(R.string.server_asking) to null
         }
 
         ServerState.Unreachable -> {
             stringResource(R.string.server_unreachable) to null
+        }
+
+        ServerState.SignedOut -> {
+            stringResource(R.string.server_signed_out) to null
         }
 
         is ServerState.Known -> {
@@ -119,7 +126,7 @@ fun ServerGlyph(
                 color = serverColor(server.color),
             )
         }
-        state?.takeIf { it != ServerState.Asking }?.let {
+        state?.let {
             Box(
                 Modifier
                     .align(Alignment.BottomEnd)

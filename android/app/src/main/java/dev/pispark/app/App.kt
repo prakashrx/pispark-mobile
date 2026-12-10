@@ -35,11 +35,9 @@ import dev.pispark.app.servers.EdgeHandles
 import dev.pispark.app.servers.EdgeSwitch
 import dev.pispark.app.servers.Home
 import dev.pispark.app.servers.Server
-import dev.pispark.app.servers.ServerState
 import dev.pispark.app.servers.ServerSwitcher
 import dev.pispark.app.servers.SharePicker
 import dev.pispark.app.servers.Store
-import dev.pispark.app.servers.fetchNow
 import dev.pispark.app.settings.AboutPage
 import dev.pispark.app.settings.SettingsPage
 import dev.pispark.app.ui.Shortcut
@@ -52,7 +50,6 @@ import dev.pispark.app.updates.latestRelease
 import dev.pispark.app.web.FromPage
 import dev.pispark.app.web.ServerScreen
 import dev.pispark.app.web.Swipe
-import dev.pispark.app.widget.heardForWidget
 import dev.pispark.app.widget.keepForWidget
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,7 +62,8 @@ private enum class Page { Home, Scan, Address, Settings, About }
 private const val KEPT = 3
 
 /**
- * The app opens on the server used last; without one, on all servers (or, with none yet, the first run).
+ * The app opens on Now, across every server (or, with none yet, the first run); a shortcut, notification or
+ * the widget opens its server.
  * The servers opened lately stay loaded behind the one on screen. Pressing the server's name in PiSpark
  * goes to all servers; the lock covers everything.
  */
@@ -79,22 +77,19 @@ fun App(
     val saved by store.saved.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var openId by rememberSaveable { mutableStateOf(saved.last) }
+    // The app starts on Now, across every server: a server that can't be reached never holds it up.
+    var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var page by rememberSaveable { mutableStateOf(Page.Home) }
     // The servers kept loaded, latest first, and the page each opened on first (a pairing link opens pairing once).
-    var kept by remember { mutableStateOf(listOfNotNull(openId)) }
-    var starts by remember {
-        // The server the app opens on goes back to where it was.
-        val first = saved.servers.find { it.id == openId }
-        mutableStateOf(listOfNotNull(first?.let { server -> saved.places[server.id]?.let { server.id to "${server.origin}/$it" } }).toMap())
-    }
+    var kept by remember { mutableStateOf(listOf<String>()) }
+    var starts by remember { mutableStateOf(mapOf<String, String>()) }
     // A screen to show in a server already loaded (a tap on all servers): its page opens it.
     var goes by remember { mutableStateOf(mapOf<String, String>()) }
     // Something shared from another app, on its way to the page of the server the person chose.
     var shares by remember { mutableStateOf(mapOf<String, String>()) }
     var scanned by remember { mutableStateOf<PairingLink?>(null) }
-    // What each server last said (its Now) and the screen it was on; kept while the app runs.
-    var states by remember { mutableStateOf(mapOf<String, ServerState>()) }
+    // How each server stands, live while the app is on screen; and the screen each was on, kept while the app runs.
+    val states by context.watch.states.collectAsStateWithLifecycle()
     var where by remember { mutableStateOf(mapOf<String, String>()) }
     // The screen on view last, for the app icon's "back to" shortcut: which server, its route and title.
     var lastScreen by remember { mutableStateOf<Pair<String, Pair<String, String>>?>(null) }
@@ -149,25 +144,6 @@ fun App(
         openId = null
         page = Page.Home
         store.setLast(null)
-    }
-
-    // Servers not on screen are asked how they stand while all servers show; the one on screen speaks for itself.
-    val asking = open == null && page == Page.Home
-    LaunchedEffect(asking, servers.size) {
-        if (!asking) return@LaunchedEffect
-        servers.filter { it.id != openId }.forEach { server ->
-            if (states[server.id] == null) states = states + (server.id to ServerState.Asking)
-            scope.launch {
-                val answer = fetchNow(server.origin)
-                answer?.let {
-                    store.nameFromServer(server.id, it.name)
-                    heardForWidget(context, server, it.now)
-                }
-                states =
-                    states +
-                    (server.id to (answer?.let { ServerState.Known(it.now, it.version, it.update, it.apps) } ?: ServerState.Unreachable))
-            }
-        }
     }
 
     // Shared from another app: with one server it goes there; with more, the person picks one.
@@ -238,6 +214,7 @@ fun App(
                     ServerScreen(
                         server = server,
                         start = starts[id] ?: "${server.origin}/",
+                        state = states[id],
                         visible = visible,
                         atHome = where[id] == "#/",
                         onClose = ::home,
@@ -254,15 +231,7 @@ fun App(
 
                                 is FromPage.Now -> {
                                     // The page says how it stands; what it runs is still what it last said.
-                                    val known = states[id] as? ServerState.Known
-                                    val heard =
-                                        ServerState.Known(
-                                            message.now,
-                                            known?.version.orEmpty(),
-                                            known?.update,
-                                            known?.apps.orEmpty(),
-                                        )
-                                    states = states + (id to heard)
+                                    context.watch.heard(id, message.now)
                                 }
 
                                 is FromPage.Where -> {

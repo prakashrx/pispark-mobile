@@ -38,6 +38,17 @@ class MainActivity : FragmentActivity() {
         setContent { PiSparkTheme { App(store, lock, asked, shared) } }
     }
 
+    // While the app is on screen its servers are watched, so how each stands is live.
+    override fun onStart() {
+        super.onStart()
+        watch.hold("screen")
+    }
+
+    override fun onStop() {
+        watch.release("screen")
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         onScreen = true

@@ -1,6 +1,5 @@
 package dev.pispark.app.servers
 
-import android.webkit.CookieManager
 import dev.pispark.app.web.HOST_CONTRACT
 import dev.pispark.app.web.NowLine
 import dev.pispark.app.web.NowState
@@ -8,8 +7,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.net.HttpURLConnection
-import java.net.URL
 
 /** A server's own answer to `GET /api/now` (PiSpark's `ServerNow`): who it is, and its Now. */
 @Serializable
@@ -55,24 +52,9 @@ fun parseServerNow(answer: String): ServerNow? =
         ?.let { runCatching { json.decodeFromString<ServerNow>(it) }.getOrNull() }
         ?.takeIf { it.v == HOST_CONTRACT }
 
-/**
- * Asks a server that is not on screen what is for the person, signed in as its page is (its cookie goes
- * only to its own origin). Null when it can't be reached, isn't paired, or is a PiSpark from before.
- */
-suspend fun fetchNow(origin: String): ServerNow? =
-    withContext(Dispatchers.IO) {
-        runCatching {
-            val connection = URL("$origin/api/now").openConnection() as HttpURLConnection
-            try {
-                connection.connectTimeout = 5_000
-                connection.readTimeout = 5_000
-                connection.instanceFollowRedirects = false
-                connection.setRequestProperty("Accept", "application/json")
-                CookieManager.getInstance().getCookie(origin)?.let { connection.setRequestProperty("Cookie", it) }
-                if (connection.responseCode != 200) return@runCatching null
-                parseServerNow(connection.inputStream.bufferedReader().use { it.readText() })
-            } finally {
-                connection.disconnect()
-            }
-        }.getOrNull()
-    }
+/** Asks a server what is for the person, signed in as its page is; a PiSpark from before answers nothing it can use. */
+suspend fun fetchNow(origin: String): Reply<ServerNow> =
+    withContext(Dispatchers.IO) { getText(origin, "/api/now", ANSWER_MAX, read = ::parseServerNow) }
+
+/** What the app knows of a server from its answer. */
+fun ServerNow.known() = ServerState.Known(now, version, update, apps, muted)

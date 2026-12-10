@@ -32,12 +32,16 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import dev.pispark.app.R
 import dev.pispark.app.servers.Server
+import dev.pispark.app.servers.ServerState
 import dev.pispark.app.ui.Shortcut
 import dev.pispark.app.ui.openIntent
-import dev.pispark.app.web.NowState
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /** One thing that needs the person, as the widget shows it: what, which server, and where a tap goes. */
 @Serializable
@@ -49,54 +53,90 @@ data class WidgetLine(
     val route: String? = null,
 )
 
+/** What the widget shows: each server's lines, and the servers that can't be reached just now ([away]), whose lines may be stale. */
+@Serializable
+data class WidgetData(
+    val lines: Map<String, List<WidgetLine>> = emptyMap(),
+    val away: Set<String> = emptySet(),
+) {
+    val all get() = lines.values.flatten()
+}
+
+/** The widget once [server] is heard as [state]: its lines when known, marked away when it can't be reached. */
+fun widgetAfter(
+    before: WidgetData,
+    server: Server,
+    state: ServerState,
+): WidgetData =
+    when (state) {
+        is ServerState.Known -> {
+            val lines =
+                state.now.items
+                    .filter { it.kind == "waiting" || it.kind == "failed" }
+                    .map { WidgetLine(server.id, server.name, it.title, it.detail, it.route) }
+            WidgetData((before.lines + (server.id to lines)).filterValues { it.isNotEmpty() }, before.away - server.id)
+        }
+
+        ServerState.Unreachable, ServerState.SignedOut -> {
+            before.copy(away = before.away + server.id)
+        }
+    }
+
+/** Only [servers]: the ones removed from the app leave the widget. */
+fun widgetKeeping(
+    before: WidgetData,
+    servers: List<Server>,
+): WidgetData {
+    val ids = servers.map { it.id }.toSet()
+    return WidgetData(before.lines.filterKeys { it in ids }, before.away.intersect(ids))
+}
+
 private val json = Json { ignoreUnknownKeys = true }
 
 private fun file(context: Context) = File(context.filesDir, "widget.json")
 
-/** What the widget last knew, per server; read where the widget is drawn, which may be a fresh process. */
-fun readWidget(context: Context): Map<String, List<WidgetLine>> =
-    runCatching { json.decodeFromString<Map<String, List<WidgetLine>>>(file(context).readText()) }.getOrDefault(emptyMap())
+/** One change at a time: each reads what the last one wrote. */
+private val writing = Mutex()
 
-/** Kept for the widget; a write that fails leaves what it showed before. */
-private fun save(
+/** What the widget last knew; read where the widget is drawn, which may be a fresh process. */
+fun readWidget(context: Context): WidgetData =
+    runCatching { json.decodeFromString<WidgetData>(file(context).readText()) }.getOrDefault(WidgetData())
+
+/** Changes what the widget shows, and redraws it when that changed. Written whole, so it is never half written. */
+private suspend fun changeWidget(
     context: Context,
-    lines: Map<String, List<WidgetLine>>,
+    edit: (WidgetData) -> WidgetData,
 ) {
-    try {
-        file(context).writeText(json.encodeToString(lines))
-    } catch (_: java.io.IOException) {
-        // Shown again from the next change.
-    }
+    val changed =
+        writing.withLock {
+            val before = readWidget(context)
+            val after = edit(before)
+            if (after == before) return@withLock false
+            try {
+                val next = File(context.filesDir, "widget.json.next")
+                next.writeText(json.encodeToString(after))
+                Files.move(next.toPath(), file(context).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                true
+            } catch (_: java.io.IOException) {
+                // Shown again from the next change.
+                false
+            }
+        }
+    if (changed) NeedsWidget().updateAll(context)
 }
 
-/** A server's Now, heard: what needs the person there goes to the widget, which is redrawn when it changed. */
+/** A server heard as [state]: what needs the person there goes to the widget, or that it can't be reached. */
 suspend fun heardForWidget(
     context: Context,
     server: Server,
-    now: NowState,
-) {
-    val lines =
-        now.items
-            .filter { it.kind == "waiting" || it.kind == "failed" }
-            .map { WidgetLine(server.id, server.name, it.title, it.detail, it.route) }
-    val before = readWidget(context)
-    if (before[server.id].orEmpty() == lines) return
-    val after = (before + (server.id to lines)).filterValues { it.isNotEmpty() }
-    save(context, after)
-    NeedsWidget().updateAll(context)
-}
+    state: ServerState,
+) = changeWidget(context) { widgetAfter(it, server, state) }
 
 /** Servers removed from the app leave the widget too. */
 suspend fun keepForWidget(
     context: Context,
     servers: List<Server>,
-) {
-    val before = readWidget(context)
-    val ids = servers.map { it.id }.toSet()
-    if (before.keys.all { it in ids }) return
-    save(context, before.filterKeys { it in ids })
-    NeedsWidget().updateAll(context)
-}
+) = changeWidget(context) { widgetKeeping(it, servers) }
 
 private const val SHOWN = 3
 
@@ -109,8 +149,8 @@ class NeedsWidget : GlanceAppWidget() {
         context: Context,
         id: GlanceId,
     ) {
-        val lines = readWidget(context).values.flatten()
-        provideContent { GlanceTheme { Content(context, lines) } }
+        val widget = readWidget(context)
+        provideContent { GlanceTheme { Content(context, widget.all, widget.away) } }
     }
 }
 
@@ -118,6 +158,7 @@ class NeedsWidget : GlanceAppWidget() {
 private fun Content(
     context: Context,
     lines: List<WidgetLine>,
+    away: Set<String>,
 ) {
     val muted = GlanceTheme.colors.onSurfaceVariant
     Column(
@@ -155,7 +196,10 @@ private fun Content(
             ) {
                 Text(line.title, maxLines = 1, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp))
                 Text(
-                    listOf(line.detail, line.serverName).filter { it.isNotBlank() }.joinToString(" · "),
+                    // A server that can't be reached says so: its line may already be answered.
+                    listOf(line.detail, line.serverName, context.getString(R.string.server_unreachable).takeIf { line.server in away })
+                        .filter { !it.isNullOrBlank() }
+                        .joinToString(" · "),
                     maxLines = 1,
                     style = TextStyle(color = muted, fontSize = 12.sp),
                 )
