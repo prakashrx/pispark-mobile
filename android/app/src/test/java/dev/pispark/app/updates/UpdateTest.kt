@@ -31,6 +31,15 @@ class UpdateTest {
     }
 
     @Test
+    fun whatsNewIsTheListInTheReleaseText() {
+        val body =
+            "Install: open pispark-0.10.0.apk on your phone.\n\n- Swipe a line on Now to clear it\n* Settings, tidied\n-   \n\n" +
+                "## What's Changed\n* Polish by @someone in https://github.com/x/pull/14"
+        assertEquals(listOf("Swipe a line on Now to clear it", "Settings, tidied"), notesOf(body))
+        assertEquals(emptyList<String>(), notesOf(""))
+    }
+
+    @Test
     fun anythingUnexpectedIsIgnored() {
         listOf(answer("latest"), answer("v1.2"), answer("v0.1.x"), "{}", "not json", "")
             .forEach { assertNull(it, newerRelease(it, current = "0.1.1")) }

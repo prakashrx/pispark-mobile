@@ -36,16 +36,19 @@ import dev.pispark.app.servers.EdgeSwitch
 import dev.pispark.app.servers.Home
 import dev.pispark.app.servers.Server
 import dev.pispark.app.servers.ServerState
+import dev.pispark.app.servers.ServerSwitcher
 import dev.pispark.app.servers.SharePicker
 import dev.pispark.app.servers.Store
 import dev.pispark.app.servers.fetchNow
+import dev.pispark.app.settings.AboutPage
 import dev.pispark.app.settings.SettingsPage
 import dev.pispark.app.ui.Shortcut
 import dev.pispark.app.ui.publishShortcuts
 import dev.pispark.app.updates.Update
 import dev.pispark.app.updates.Updating
-import dev.pispark.app.updates.checkForUpdate
 import dev.pispark.app.updates.installUpdate
+import dev.pispark.app.updates.isNewer
+import dev.pispark.app.updates.latestRelease
 import dev.pispark.app.web.FromPage
 import dev.pispark.app.web.ServerScreen
 import dev.pispark.app.web.Swipe
@@ -56,7 +59,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /** The app's own pages, shown when no server is open. */
-private enum class Page { Home, Scan, Address, Settings }
+private enum class Page { Home, Scan, Address, Settings, About }
 
 /** How many servers keep their page loaded, so switching back is instant and lands where it was. */
 private const val KEPT = 3
@@ -80,7 +83,11 @@ fun App(
     var page by rememberSaveable { mutableStateOf(Page.Home) }
     // The servers kept loaded, latest first, and the page each opened on first (a pairing link opens pairing once).
     var kept by remember { mutableStateOf(listOfNotNull(openId)) }
-    var starts by remember { mutableStateOf(mapOf<String, String>()) }
+    var starts by remember {
+        // The server the app opens on goes back to where it was.
+        val first = saved.servers.find { it.id == openId }
+        mutableStateOf(listOfNotNull(first?.let { server -> saved.places[server.id]?.let { server.id to "${server.origin}/$it" } }).toMap())
+    }
     // A screen to show in a server already loaded (a tap on all servers): its page opens it.
     var goes by remember { mutableStateOf(mapOf<String, String>()) }
     // Something shared from another app, on its way to the page of the server the person chose.
@@ -91,17 +98,25 @@ fun App(
     var where by remember { mutableStateOf(mapOf<String, String>()) }
     // The screen on view last, for the app icon's "back to" shortcut: which server, its route and title.
     var lastScreen by remember { mutableStateOf<Pair<String, Pair<String, String>>?>(null) }
-    // Releases check for a newer release once per start; debug builds are installed by hand.
-    var update by remember { mutableStateOf<Update?>(null) }
+    // Releases ask for the newest release once per start (an update when it is newer); debug builds are installed by hand.
+    var latest by remember { mutableStateOf<Update?>(null) }
+    val update = latest?.takeIf { isNewer(it.version, BuildConfig.VERSION_NAME) }
     var updating by remember { mutableStateOf<Updating?>(null) }
     val startUpdate: (Update) -> Unit = { found ->
         scope.launch { installUpdate(context, found) { updating = it } }
     }
-    LaunchedEffect(Unit) { if (!BuildConfig.DEBUG) update = checkForUpdate(BuildConfig.VERSION_NAME) }
+    LaunchedEffect(Unit) { if (!BuildConfig.DEBUG) latest = latestRelease() }
+    // An update went in since the app last ran: Home says so once.
+    var updated by remember {
+        mutableStateOf(saved.ran?.takeIf { isNewer(BuildConfig.VERSION_NAME, it) }?.let { BuildConfig.VERSION_NAME })
+    }
+    LaunchedEffect(Unit) { if (saved.ran != BuildConfig.VERSION_NAME) store.setRan(BuildConfig.VERSION_NAME) }
+    // The server switcher, from the server's name in its page.
+    var switching by remember { mutableStateOf(false) }
     // Back from Android's install confirmation without the app restarting: it was refused or failed, so offer it again.
     var away by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {
-        if (away && updating == Updating.Installing) updating = null
+        if (away && updating == Updating.Installing) updating = Updating.Failed
         away = false
         onPauseOrDispose { away = true }
     }
@@ -119,7 +134,9 @@ fun App(
     ) {
         val origin = server.origin
         if (server.id !in kept) {
-            starts = starts + (server.id to (start ?: (route ?: where[server.id])?.let { "$origin/$it" } ?: "$origin/"))
+            // Where it was last, even from an earlier run: opening a server goes back there.
+            val place = route ?: where[server.id] ?: saved.places[server.id]
+            starts = starts + (server.id to (start ?: place?.let { "$origin/$it" } ?: "$origin/"))
         } else if (route != null) {
             goes = goes + (server.id to route)
         }
@@ -250,15 +267,14 @@ fun App(
 
                                 is FromPage.Where -> {
                                     where = where + (id to message.route)
+                                    store.setPlace(id, message.route)
                                     if (visible && message.route != "#/" && message.title.isNotEmpty()) {
                                         lastScreen = id to (message.route to message.title)
                                     }
                                 }
 
-                                FromPage.Places,
-
-                                -> {
-                                    if (visible) home()
+                                FromPage.Places -> {
+                                    if (visible) switching = true
                                 }
 
                                 is FromPage.Hello -> {
@@ -294,12 +310,13 @@ fun App(
                             Home(
                                 servers = servers,
                                 states = states,
-                                update = update,
-                                updating = updating,
+                                update = update?.takeIf { it.version != saved.hidden },
+                                updated = updated,
+                                onUpdatedSaid = { updated = null },
                                 onOpen = { server, route -> show(server, route = route) },
                                 onAdd = { page = Page.Scan },
                                 onSettings = { page = Page.Settings },
-                                onUpdate = startUpdate,
+                                onAbout = { page = Page.About },
                                 store = store,
                                 offer = !saved.notify.on && !saved.notify.offered,
                                 notify = saved.notify,
@@ -333,9 +350,18 @@ fun App(
                             lock = saved.lock.takeIf { lock.available() },
                             onLock = store::setLock,
                             update = update,
+                            onAbout = { page = Page.About },
+                            onBack = { page = Page.Home },
+                        )
+                    }
+
+                    Page.About -> {
+                        AboutPage(
+                            latest = latest,
+                            newer = update != null,
                             updating = updating,
                             onUpdate = startUpdate,
-                            onBack = { page = Page.Home },
+                            onBack = { page = Page.Settings },
                         )
                     }
                 }
@@ -353,6 +379,22 @@ fun App(
                     show(server)
                 },
                 onDismiss = { scanned = null },
+            )
+        }
+        if (switching && open != null && !lock.locked) {
+            ServerSwitcher(
+                servers = servers,
+                states = states,
+                current = openId,
+                onPick = {
+                    switching = false
+                    show(it)
+                },
+                onHome = {
+                    switching = false
+                    home()
+                },
+                onDismiss = { switching = false },
             )
         }
         sharing?.takeIf { servers.size > 1 && !lock.locked }?.let { text ->

@@ -4,11 +4,11 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.webkit.CookieManager
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.RemoteInput
 import dev.pispark.app.PiSparkApp
 import dev.pispark.app.web.LineAnswer
+import dev.pispark.app.web.sendCommand
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,8 +16,6 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.UUID
 
 private const val ORIGIN = "dev.pispark.app.ORIGIN"
@@ -88,7 +86,7 @@ class AnswerReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                if (sendAnswer(origin, session, dialog, value)) NotificationManagerCompat.from(context).cancel(notification)
+                if (sendCommand(origin, answerCommand(session, dialog, value))) NotificationManagerCompat.from(context).cancel(notification)
             } finally {
                 pending.finish()
             }
@@ -114,26 +112,3 @@ fun answerCommand(
         put("text", value.toString())
     }
 }
-
-private fun sendAnswer(
-    origin: String,
-    session: String,
-    dialog: String?,
-    value: Any,
-): Boolean =
-    runCatching {
-        val connection = URL("$origin/api/commands").openConnection() as HttpURLConnection
-        try {
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 10_000
-            connection.instanceFollowRedirects = false
-            connection.requestMethod = "POST"
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json")
-            CookieManager.getInstance().getCookie(origin)?.let { connection.setRequestProperty("Cookie", it) }
-            connection.outputStream.use { it.write(answerCommand(session, dialog, value).toString().toByteArray()) }
-            connection.responseCode in 200..299
-        } finally {
-            connection.disconnect()
-        }
-    }.getOrDefault(false)

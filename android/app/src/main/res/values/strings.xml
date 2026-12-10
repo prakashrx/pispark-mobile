@@ -27,13 +27,50 @@
     <string name="server_address_invalid">Use an https:// address</string>
     <string name="continue_on">Continue</string>
     <string name="settings">Settings</string>
-    <string name="version">Version</string>
-    <string name="update_to">Update to %1$s</string>
-    <string name="update_downloading">Downloading the update · %1$d%%</string>
-    <string name="update_installing">Confirm the update when Android asks</string>
+    <string name="update">Update</string>
+    <string name="update_downloading">Downloading · %1$d%%</string>
+    <string name="update_installing">Installing. Confirm if Android asks; the app then restarts.</string>
     <string name="update_not_installed">The update didn\'t install. Download it from the release page instead.</string>
-    <string name="update_failed">The update didn\'t download. Try again</string>
-    <string name="lock_help">Asks when you come back after a minute away.</string>
+    <string name="update_failed">The update didn\'t finish.</string>
+    <string name="update_notice">PiSpark %1$s is ready</string>
+    <string name="update_notice_open">See what\'s new</string>
+    <string name="updated">Updated to %1$s</string>
+    <string name="whats_new">What\'s new</string>
+    <string name="about">About PiSpark</string>
+    <string name="about_title">About</string>
+    <string name="about_update_ready">%1$s · Update ready</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_update">Update</string>
+    <string name="about_ready">%1$s is ready</string>
+    <string name="about_whats_new">What\'s new</string>
+    <string name="about_up_to_date">Up to date</string>
+    <string name="about_new_in">What\'s new in %1$s</string>
+    <string name="about_more">More</string>
+    <string name="about_earlier">Earlier versions</string>
+    <string name="about_earlier_detail">What changed in each</string>
+    <string name="about_source">Source code</string>
+    <string name="about_licences">Licences</string>
+    <string name="security">Security</string>
+    <string name="clear_all">Clear all</string>
+    <string name="seen">Seen</string>
+    <string name="undo">Undo</string>
+    <plurals name="cleared">
+        <item quantity="one">%1$d cleared</item>
+        <item quantity="other">%1$d cleared</item>
+    </plurals>
+    <string name="switch_to">Switch to</string>
+    <string name="switch_here">Here</string>
+    <string name="home">Home</string>
+    <string name="home_detail">Now, apps, every server</string>
+    <plurals name="server_working_count">
+        <item quantity="one">%1$d working</item>
+        <item quantity="other">%1$d working</item>
+    </plurals>
+    <plurals name="server_new_count">
+        <item quantity="one">%1$d new</item>
+        <item quantity="other">%1$d new</item>
+    </plurals>
+    <string name="lock_help">Fingerprint or screen lock after a minute away</string>
     <string name="needs_you">Needs you</string>
     <string name="shortcut_last">%1$s on %2$s</string>
     <string name="server_name">Name</string>
@@ -52,7 +89,7 @@
     <string name="server_remove_body">This phone forgets the server and its sign-in. Pair again to add it back.</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
-    <string name="lock_setting">Lock with fingerprint or screen lock</string>
+    <string name="lock_setting">App lock</string>
     <string name="lock_title">Unlock PiSpark</string>
     <string name="unlock">Unlock</string>
     <string name="unreachable_title">Can\'t reach %1$s</string>
@@ -79,10 +116,9 @@
         <item quantity="other">%1$d things for you</item>
     </plurals>
     <string name="notify_setting">Notifications</string>
-    <string name="notify_help">When a session needs you, on any of your servers. Stays connected to them.</string>
-    <string name="notify_battery">Android may stop PiSpark to save battery, and notifications would come late.</string>
+    <string name="notify_help">From all your servers</string>
+    <string name="notify_battery">Android may delay them to save battery.</string>
     <string name="notify_battery_allow">Allow</string>
-    <string name="notify_when">Tell me when</string>
     <string name="notify_waiting">A session needs me</string>
     <string name="notify_failed">Something didn\'t finish</string>
     <string name="notify_finished">A session finishes</string>
@@ -94,7 +130,7 @@
     <string name="server_asking">Asking…</string>
     <string name="server_unreachable">Can\'t reach it</string>
     <string name="server_working">Working</string>
-    <string name="server_quiet">Nothing needs you</string>
+    <string name="server_quiet">Quiet</string>
     <plurals name="server_waiting">
         <item quantity="one">%1$d waits for you</item>
         <item quantity="other">%1$d wait for you</item>

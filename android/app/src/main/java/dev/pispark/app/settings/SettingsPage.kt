@@ -2,22 +2,21 @@ package dev.pispark.app.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -38,14 +38,14 @@ import dev.pispark.app.notify.rememberTurnOn
 import dev.pispark.app.notify.stopNotifications
 import dev.pispark.app.servers.Notify
 import dev.pispark.app.ui.SectionLabel
-import dev.pispark.app.ui.Signal
 import dev.pispark.app.ui.SystemBarIcons
 import dev.pispark.app.ui.TopBar
 import dev.pispark.app.updates.Update
-import dev.pispark.app.updates.Updating
-import dev.pispark.app.updates.updateLabel
 
-/** The app's own few settings: notifications, the lock, and which version this is (with a newer one when there is). */
+/**
+ * The app's own few settings, in Android's sections: notifications, the lock, and About at the foot (which
+ * version, and a newer one when there is).
+ */
 @Composable
 fun SettingsPage(
     notify: Notify,
@@ -53,8 +53,7 @@ fun SettingsPage(
     lock: Boolean?,
     onLock: (Boolean) -> Unit,
     update: Update?,
-    updating: Updating?,
-    onUpdate: (Update) -> Unit,
+    onAbout: () -> Unit,
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -63,36 +62,28 @@ fun SettingsPage(
         Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
             TopBar(stringResource(R.string.settings), onBack = onBack)
             Column(Modifier.padding(horizontal = 20.dp).verticalScroll(rememberScrollState())) {
+                SectionLabel(stringResource(R.string.notify_setting))
                 NotifySettings(notify, onNotify)
                 lock?.let { on ->
-                    Line(onClick = { onLock(!on) }) {
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.lock_setting), style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                stringResource(R.string.lock_help),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(checked = on, onCheckedChange = onLock)
-                    }
+                    SectionLabel(stringResource(R.string.security))
+                    SwitchRow(stringResource(R.string.lock_setting), on, onLock, R.drawable.ic_lock, stringResource(R.string.lock_help))
                 }
-                Line(onClick = update?.let { { onUpdate(it) } }) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.version), style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            BuildConfig.VERSION_NAME,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    update?.let {
-                        Text(
-                            updateLabel(it, updating),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                HorizontalDivider(Modifier.padding(top = 16.dp, bottom = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                SettingRow(
+                    stringResource(R.string.about),
+                    R.drawable.ic_info,
+                    detail =
+                        update?.let { stringResource(R.string.about_update_ready, BuildConfig.VERSION_NAME) }
+                            ?: BuildConfig.VERSION_NAME,
+                    detailColor = if (update != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    onClick = onAbout,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_chevron),
+                        null,
+                        tint = MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
         }
@@ -120,24 +111,18 @@ private fun NotifySettings(
             stopNotifications(context)
         }
     }
-    Line(onClick = { toggle(!notify.on) }) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.notify_setting), style = MaterialTheme.typography.bodyLarge)
-            Text(
-                stringResource(R.string.notify_help),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Switch(checked = notify.on, onCheckedChange = toggle)
-    }
+    SwitchRow(stringResource(R.string.notify_setting), notify.on, toggle, R.drawable.ic_bell, stringResource(R.string.notify_help))
     if (!notify.on) return
+    // Asked for where it matters, in a quiet line; gone once allowed.
     if (!battery) {
-        Line(onClick = { askBattery(context) }) {
+        Row(
+            Modifier.fillMaxWidth().clickable { askBattery(context) }.padding(start = TEXT_START, top = 2.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 stringResource(R.string.notify_battery),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Signal.waiting,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
             Text(
@@ -148,37 +133,7 @@ private fun NotifySettings(
             )
         }
     }
-    SectionLabel(stringResource(R.string.notify_when))
-    Toggle(stringResource(R.string.notify_waiting), notify.waiting) { on -> onNotify { it.copy(waiting = on) } }
-    Toggle(stringResource(R.string.notify_failed), notify.failed) { on -> onNotify { it.copy(failed = on) } }
-    Toggle(stringResource(R.string.notify_finished), notify.finished) { on -> onNotify { it.copy(finished = on) } }
-}
-
-@Composable
-private fun Toggle(
-    text: String,
-    on: Boolean,
-    onChange: (Boolean) -> Unit,
-) = Line(onClick = { onChange(!on) }) {
-    Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-    Switch(checked = on, onCheckedChange = onChange)
-}
-
-@Composable
-private fun Line(
-    onClick: (() -> Unit)?,
-    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
-) {
-    Box {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 64.dp)
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-                .padding(vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            content = content,
-        )
-        HorizontalDivider(Modifier.align(Alignment.BottomStart), color = MaterialTheme.colorScheme.outlineVariant)
-    }
+    SwitchRow(stringResource(R.string.notify_waiting), notify.waiting, { on -> onNotify { it.copy(waiting = on) } })
+    SwitchRow(stringResource(R.string.notify_failed), notify.failed, { on -> onNotify { it.copy(failed = on) } })
+    SwitchRow(stringResource(R.string.notify_finished), notify.finished, { on -> onNotify { it.copy(finished = on) } })
 }

@@ -44,6 +44,24 @@ class HomeTest {
     }
 
     @Test
+    fun whatWorksIsNotAlsoNewAndWhatIsClearedGoesUntilItChanges() {
+        val busy = line("s1", "working", "2026-12-09T10:00:00Z")
+        val states =
+            mapOf(
+                "pc" to
+                    ServerState.Known(
+                        NowState(
+                            items = listOf(line("s1", "away", "2026-12-09T10:00:00Z"), line("s2", "away", "2026-12-09T09:00:00Z")),
+                            working = listOf(busy),
+                        ),
+                    ),
+            )
+        assertEquals(listOf("s2"), combinedNow(listOf(pc), states).away.map { it.line.key })
+        assertEquals(emptyList<String>(), combinedNow(listOf(pc), states, setOf("pc:s2:2026-12-09T09:00:00Z")).away)
+        assertEquals(1, combinedNow(listOf(pc), states, setOf("pc:s2:2026-12-09T08:00:00Z")).away.size)
+    }
+
+    @Test
     fun appsComeFromWhatEachServerLastSaid() {
         val feed = HostApp("feed", "Feed", "#/app/feed", count = 3)
         val states = mapOf("pc" to ServerState.Known(NowState(), apps = listOf(feed)), "hy" to ServerState.Unreachable)

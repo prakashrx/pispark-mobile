@@ -40,8 +40,14 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/gradle/libs.versions.toml', 'android/**/*.gradle.kts') }}
           restore-keys: gradle-
+      # Each version says what's new for the person: the release shows it, and so does the app's About.
+      - name: What's new
+        run: |
+          VERSION_NAME=$(tr -d '[:space:]' < ../VERSION)
+          grep -q '^- ' "../notes/$VERSION_NAME.md" || { echo "notes/$VERSION_NAME.md needs what's new: one '- ' line each"; exit 1; }
       # Each check runs even when one before it failed, so a red run lists every problem at once.
       - id: format
+        if: ${{ !cancelled() }}
         run: ./gradlew spotlessCheck
       - if: ${{ !cancelled() }}
         run: ./gradlew lint

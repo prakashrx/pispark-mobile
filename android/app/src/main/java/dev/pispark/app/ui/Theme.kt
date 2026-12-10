@@ -58,6 +58,7 @@ private val Dark =
 object Signal {
     val waiting @Composable get() = if (isSystemInDarkTheme()) Color(0xFFE8A23C) else Color(0xFFB26A00)
     val failed @Composable get() = if (isSystemInDarkTheme()) Color(0xFFE5737F) else Color(0xFFC62B3C)
+    val reached @Composable get() = if (isSystemInDarkTheme()) Color(0xFF4CC38A) else Color(0xFF1E8A57)
 }
 
 private fun inter(weight: Int) =

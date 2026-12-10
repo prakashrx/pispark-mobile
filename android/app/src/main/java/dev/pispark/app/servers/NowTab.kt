@@ -5,7 +5,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -16,12 +18,22 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.pispark.app.R
@@ -46,10 +58,17 @@ data class CombinedNow(
     val away: List<ServerLine>,
 )
 
-/** The servers' Now, newest first in each group; a server not heard from has nothing in it. */
+/** A new line, as the person cleared it: the same line changing again comes back. */
+val ServerLine.cleared get() = "${server.id}:${line.key}:${line.at}"
+
+/**
+ * The servers' Now, newest first in each group; a server not heard from has nothing in it. What is new
+ * leaves out what is at work (it shows there) and what the person has just [cleared].
+ */
 fun combinedNow(
     servers: List<Server>,
     states: Map<String, ServerState>,
+    cleared: Set<String> = emptySet(),
 ): CombinedNow {
     fun lines(pick: (ServerState.Known) -> List<NowLine>) =
         servers
@@ -59,15 +78,26 @@ fun combinedNow(
     return CombinedNow(
         needs = lines(items("waiting")) + lines(items("failed")),
         working = lines { it.now.working },
-        away = lines(items("away")),
+        away =
+            lines { known ->
+                val working =
+                    known.now.working
+                        .map { it.key }
+                        .toSet()
+                known.now.items.filter { it.kind == "away" && it.key !in working }
+            }.filter { it.cleared !in cleared },
     )
 }
 
-/** Now, across every server: each line taps through to where it happened, on its server. */
+/**
+ * Now, across every server: each line taps through to where it happened, on its server. What is new can be
+ * cleared, a line with a swipe or all at once ([onClear]): it is then seen, there and on every device.
+ */
 @Composable
 fun NowTab(
     now: CombinedNow,
     onOpen: (Server, String?) -> Unit,
+    onClear: (List<ServerLine>) -> Unit,
     top: LazyListScope.() -> Unit,
 ) {
     LazyColumn(Modifier.padding(horizontal = 20.dp)) {
@@ -82,7 +112,26 @@ fun NowTab(
                 color = MaterialTheme.colorScheme.outline,
             )
         }
-        group(R.string.now_away, now.away, onOpen) { line -> Ago(line.at) }
+        if (now.away.isNotEmpty()) {
+            item(key = "label:away") {
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.now_away),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { onClear(now.away) }, contentPadding = PaddingValues(start = 12.dp, top = 8.dp, bottom = 8.dp)) {
+                        Text(stringResource(R.string.clear_all), style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+            items(now.away, key = { "away:${it.server.id}:${it.line.key}" }) { each ->
+                Clearable(onClear = { onClear(listOf(each)) }) {
+                    NowRow(each.server, each.line, onOpen = { onOpen(each.server, each.line.route) }) { Ago(each.line.at) }
+                }
+            }
+        }
         if (now.needs.isEmpty() && now.working.isEmpty() && now.away.isEmpty()) {
             item {
                 Text(
@@ -138,6 +187,40 @@ private fun NowRow(
             )
         }
         Box(Modifier.width(28.dp), contentAlignment = Alignment.CenterEnd) { end() }
+    }
+}
+
+/** A line that a swipe either way clears, over a quiet "Seen" that shows as it moves. */
+@Composable
+private fun Clearable(
+    onClear: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val state = rememberSwipeToDismissBoxState()
+    LaunchedEffect(state.currentValue) {
+        if (state.currentValue != SwipeToDismissBoxValue.Settled) {
+            onClear()
+            state.snapTo(SwipeToDismissBoxValue.Settled)
+        }
+    }
+    val seen = stringResource(R.string.seen)
+    SwipeToDismissBox(
+        state = state,
+        // A swipe isn't the only way: screen readers offer the same.
+        modifier = Modifier.semantics { customActions = listOf(CustomAccessibilityAction(seen) { onClear().let { true } }) },
+        backgroundContent = {
+            val start = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            Row(
+                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (start) Arrangement.Start else Arrangement.End,
+            ) {
+                Icon(painterResource(R.drawable.ic_check), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(seen, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 8.dp))
+            }
+        },
+    ) {
+        Box(Modifier.background(MaterialTheme.colorScheme.background)) { content() }
     }
 }
 
