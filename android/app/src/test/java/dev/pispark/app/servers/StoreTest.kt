@@ -30,6 +30,7 @@ class StoreTest {
         store.rename(a.id, "  Home  ")
         store.setLast(a.id)
         store.setLock(false)
+        store.flush()
 
         val again = Store(file()).saved.value
         assertEquals(listOf("Home", "Pi"), again.servers.map { it.name })
@@ -71,13 +72,32 @@ class StoreTest {
     }
 
     @Test
-    fun aDamagedFileStartsFresh() {
+    fun aDamagedFileStartsFreshAndIsKeptAside() {
         file().writeText("{ not json")
+        val store = Store(file())
         assertTrue(
-            Store(file())
-                .saved.value.servers
+            store.saved.value.servers
                 .isEmpty(),
         )
+        store.add("A", "https://a.example.com")
+        store.flush()
+        val kept =
+            folder.root
+                .listFiles()
+                .orEmpty()
+                .filter { it.name.startsWith("saved.json.broken-") }
+        assertEquals(listOf("{ not json"), kept.map { it.readText() })
+    }
+
+    @Test
+    fun changesFromManyThreadsAllReachTheFile() {
+        val store = Store(file())
+        (0 until 8)
+            .map { t -> Thread { repeat(25) { store.add("", "https://s$t-$it.example.com") } }.apply { start() } }
+            .forEach { it.join() }
+        store.flush()
+        assertEquals(200, store.saved.value.servers.size)
+        assertEquals(store.saved.value, Store(file()).saved.value)
     }
 
     @Test
@@ -115,6 +135,7 @@ class StoreTest {
         store.rename(plain.id, "Home")
         store.nameFromServer(plain.id, "Hydrogen")
         store.nameFromServer(plain.id, " ")
+        store.flush()
         assertEquals(
             "Home",
             Store(file())
