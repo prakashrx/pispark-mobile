@@ -14,9 +14,9 @@ A thin native shell around PiSpark's web UI. **Pi runs the agent, PiSpark hosts 
 android/app/src/main/java/dev/pispark/app/
   MainActivity.kt   the one Activity: edge to edge, the lock, the Compose content
   App.kt            the app's pages or the servers kept loaded (the latest few); the lock on top
-  servers/          Address (what may be opened), Store (saved.json), Home (its tabs: NowTab, AppsTab, the servers), ServerActions (a server's long-press sheet), ServerSwitcher (switching from inside a server), ServerNow, EdgeSwitch (the edge handles)
+  servers/          Address (what may be opened), Store (saved.json), ServerWatch (each server's /api/live: how it stands, live, for the screen, notifications and widget), ServerHttp (requests to a server, signed in as its page), Home (its tabs: NowTab, AppsTab, the servers), ServerActions (a server's long-press sheet), ServerSwitcher (switching from inside a server), ServerNow, EdgeSwitch (the edge handles)
   widget/           NeedsWidget (the home-screen widget, Glance: what needs you, from what the app last heard)
-  notify/           NotifyService (a connection to each server's /api/live; reads /api/now on a change), Notifier (the grouped notifications), Notifications (start, stop, the 15-minute check, battery), TurnOn
+  notify/           NotifyService (keeps the ServerWatch going while the app is away; notifications follow it), Notifier (the grouped notifications), Notifications (start, stop, the 15-minute check, battery), TurnOn
   pairing/          FirstRun, Scanner (CameraX + ZXing), PairingLink, ConfirmPairing + Pair, AddressPage
   settings/         SettingsPage (notifications, the lock), AboutPage (the version, what's new, the update), Rows (their shared rows)
   web/              ServerScreen (the WebView), HostBridge (host contract), Command (PiSpark's commands, as the page's sign-in), Navigation (which links stay), Forget

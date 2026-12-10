@@ -1,6 +1,5 @@
 package dev.pispark.app.ui
 
-import android.webkit.CookieManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -23,12 +22,10 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.svg.SvgDecoder
+import dev.pispark.app.servers.readAtMost
+import dev.pispark.app.servers.request
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
-import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.URL
 
 private const val ICON_MAX = 256 * 1024
 
@@ -47,33 +44,11 @@ suspend fun fetchIcon(
     synchronized(kept) { kept[address] }?.let { return it }
     return withContext(Dispatchers.IO) {
         runCatching {
-            val connection = URL(address).openConnection() as HttpURLConnection
-            try {
-                connection.connectTimeout = 5_000
-                connection.readTimeout = 5_000
-                connection.instanceFollowRedirects = false
-                CookieManager.getInstance().getCookie(origin)?.let { connection.setRequestProperty("Cookie", it) }
-                if (connection.responseCode != 200 || connection.contentLengthLong > ICON_MAX) return@runCatching null
+            request(origin, path, 5_000) { connection ->
+                if (connection.responseCode != 200 || connection.contentLengthLong > ICON_MAX) return@request null
                 connection.inputStream.use { readAtMost(it, ICON_MAX) }
-            } finally {
-                connection.disconnect()
             }
         }.getOrNull()?.also { synchronized(kept) { kept[address] = it } }
-    }
-}
-
-/** All of a stream when it is at most [max] bytes; null when it is more. */
-private fun readAtMost(
-    input: InputStream,
-    max: Int,
-): ByteArray? {
-    val out = ByteArrayOutputStream()
-    val buffer = ByteArray(8192)
-    while (true) {
-        val read = input.read(buffer)
-        if (read < 0) return out.toByteArray()
-        out.write(buffer, 0, read)
-        if (out.size() > max) return null
     }
 }
 

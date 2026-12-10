@@ -7,6 +7,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Environment
@@ -20,6 +21,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -63,11 +65,18 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.pispark.app.BuildConfig
 import dev.pispark.app.R
 import dev.pispark.app.servers.Server
+import dev.pispark.app.servers.ServerState
 import dev.pispark.app.ui.SystemBarIcons
 import kotlinx.coroutines.delay
 
 /** Why a server's page isn't showing. */
 private enum class Problem { Unreachable, Untrusted, Stopped }
+
+/** How long a page may take to load before the app says it can't reach its server. */
+private const val LOAD_MS = 15_000L
+
+/** How long a page loads before the app says it is connecting: a quick one shows nothing in between. */
+private const val CONNECTING_MS = 800L
 
 /**
  * One server's own PiSpark web UI, filling the screen between the system bars and above the keyboard.
@@ -79,6 +88,7 @@ private enum class Problem { Unreachable, Untrusted, Stopped }
 fun ServerScreen(
     server: Server,
     start: String,
+    state: ServerState?,
     visible: Boolean,
     atHome: Boolean,
     onClose: () -> Unit,
@@ -93,6 +103,8 @@ fun ServerScreen(
     var problem by remember(server.id) { mutableStateOf<Problem?>(null) }
     // Each retry starts a fresh WebView: after a crashed page the old one can't be used again.
     var attempt by remember(server.id) { mutableIntStateOf(0) }
+    // The page loaded (once, without an error); until then a server that never answers can't leave it blank.
+    var loaded by remember(server.id, attempt) { mutableStateOf(false) }
     var pageColor by remember(server.id) { mutableStateOf<Int?>(null) }
     var pendingFiles by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     val chooser =
@@ -140,6 +152,7 @@ fun ServerScreen(
                 context = context,
                 origin = server.origin,
                 onProblem = { problem = it },
+                onLoaded = { loaded = true },
                 onPageColor = { pageColor = it },
                 onPickFiles = { callback, intent -> pickFiles(callback, intent) },
                 onAskMic = { request, resources -> askMic(request, resources) },
@@ -158,6 +171,29 @@ fun ServerScreen(
             }
         }
     DisposableEffect(webView) { onDispose { webView.destroy() } }
+    // A server that doesn't answer in time is out of reach, as one that refuses.
+    LaunchedEffect(webView) {
+        delay(LOAD_MS)
+        if (!loaded && problem == null) {
+            webView.stopLoading()
+            problem = Problem.Unreachable
+        }
+    }
+    var connecting by remember(webView) { mutableStateOf(false) }
+    LaunchedEffect(webView) {
+        delay(CONNECTING_MS)
+        connecting = true
+    }
+    // Back in reach: the page opens again by itself.
+    val reached = state is ServerState.Known
+    LaunchedEffect(reached) {
+        if (reached && problem == Problem.Unreachable) {
+            problem = null
+            attempt++
+        }
+    }
+    // Known to be out of reach: said at once, rather than after the wait; a retry tries anyway.
+    val shown = problem ?: Problem.Unreachable.takeIf { attempt == 0 && !loaded && state == ServerState.Unreachable }
     // Renamed on the phone: the page shows the new name.
     LaunchedEffect(server.name, page) { page.named(server.name) }
     // The page's theme may have changed while the app was away. Leaving it saves cookies to disk: the WebView
@@ -181,7 +217,7 @@ fun ServerScreen(
         }
     }
     // Back goes back in the page until its home; from there it goes to all servers, not through every page before.
-    BackHandler(enabled = visible) { if (problem == null && !atHome && webView.canGoBack()) webView.goBack() else onClose() }
+    BackHandler(enabled = visible) { if (shown == null && loaded && !atHome && webView.canGoBack()) webView.goBack() else onClose() }
 
     val background = pageColor?.let(::Color) ?: MaterialTheme.colorScheme.background
     if (visible) SystemBarIcons(background)
@@ -199,11 +235,36 @@ fun ServerScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            problem?.let {
-                ProblemScreen(server.name, it, onRetry = {
-                    problem = null
-                    attempt++
-                }, onClose = onClose)
+            when {
+                shown != null -> {
+                    ProblemScreen(server.name, shown, onRetry = {
+                        problem = null
+                        attempt++
+                    }, onClose = onClose)
+                }
+
+                !loaded && connecting -> {
+                    Connecting(server.name, onClose)
+                }
+            }
+        }
+    }
+}
+
+/** A page on its way: said quietly, with the way back, so a slow server never shows an empty screen. */
+@Composable
+private fun Connecting(
+    name: String,
+    onClose: () -> Unit,
+) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.connecting_title, name), style = MaterialTheme.typography.titleMedium)
+            Row {
+                TextButton(
+                    onClick = onClose,
+                    contentPadding = PaddingValues(end = 20.dp),
+                ) { Text(stringResource(R.string.back_to_servers)) }
             }
         }
     }
@@ -244,6 +305,7 @@ private fun serverWebView(
     context: Context,
     origin: String,
     onProblem: (Problem) -> Unit,
+    onLoaded: () -> Unit,
     onPageColor: (Int) -> Unit,
     onPickFiles: (ValueCallback<Array<Uri>>, Intent) -> Boolean,
     onAskMic: (PermissionRequest, Array<String>) -> Unit,
@@ -263,7 +325,7 @@ private fun serverWebView(
             userAgentString = "$userAgentString PiSparkAndroid/${BuildConfig.VERSION_NAME}"
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
-        webViewClient = ServerClient(origin, onProblem, onPageColor)
+        webViewClient = ServerClient(origin, onProblem, onLoaded, onPageColor)
         webChromeClient =
             object : WebChromeClient() {
                 override fun onShowFileChooser(
@@ -291,12 +353,25 @@ private fun serverWebView(
 private class ServerClient(
     private val origin: String,
     private val onProblem: (Problem) -> Unit,
+    private val onLoaded: () -> Unit,
     private val onPageColor: (Int) -> Unit,
 ) : WebViewClient() {
+    /** The page now loading failed: its finishing is the browser's error page, not the server's. */
+    private var failed = false
+
+    override fun onPageStarted(
+        view: WebView,
+        url: String,
+        favicon: Bitmap?,
+    ) {
+        failed = false
+    }
+
     override fun onPageFinished(
         view: WebView,
         url: String,
     ) {
+        if (!failed) onLoaded()
         // Pairing sets the sign-in cookie; keep it on disk at once rather than whenever the WebView gets to it.
         CookieManager.getInstance().flush()
         readPageColor(view, onPageColor)
@@ -328,7 +403,21 @@ private class ServerClient(
         request: WebResourceRequest,
         error: WebResourceError,
     ) {
-        if (request.isForMainFrame) onProblem(Problem.Unreachable)
+        if (request.isForMainFrame) fail(Problem.Unreachable)
+    }
+
+    // The server's page itself answered with an error (a proxy in front of a stopped server says 502).
+    override fun onReceivedHttpError(
+        view: WebView,
+        request: WebResourceRequest,
+        response: WebResourceResponse,
+    ) {
+        if (request.isForMainFrame && pageMissing(response.statusCode)) fail(Problem.Unreachable)
+    }
+
+    private fun fail(problem: Problem) {
+        failed = true
+        onProblem(problem)
     }
 
     // A certificate the phone doesn't trust is refused, never accepted on the person's behalf.
@@ -339,17 +428,20 @@ private class ServerClient(
         error: SslError,
     ) {
         handler.cancel()
-        onProblem(Problem.Untrusted)
+        fail(Problem.Untrusted)
     }
 
     override fun onRenderProcessGone(
         view: WebView,
         detail: RenderProcessGoneDetail,
     ): Boolean {
-        onProblem(Problem.Stopped)
+        fail(Problem.Stopped)
         return true
     }
 }
+
+/** Whether an answer for the page itself means its server isn't there: not found, or a server error. */
+fun pageMissing(status: Int) = status == 404 || status >= 500
 
 private fun readPageColor(
     view: WebView,
