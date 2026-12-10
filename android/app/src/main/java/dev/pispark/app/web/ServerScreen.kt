@@ -30,6 +30,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.activity.result.contract.ActivityResultContracts.TakePicture
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -128,6 +129,43 @@ fun ServerScreen(
         }
     }
 
+    // A page asking for the camera (an image picker marked capture): Android asks the person the first time,
+    // then the camera app takes one photo into the app's cache, which the page gets as the picked file.
+    var pendingPhoto by remember { mutableStateOf<Pair<ValueCallback<Array<Uri>>, Uri>?>(null) }
+    val camera =
+        rememberLauncherForActivityResult(TakePicture()) { taken ->
+            pendingPhoto?.let { (callback, uri) -> callback.onReceiveValue(if (taken) arrayOf(uri) else null) }
+            pendingPhoto = null
+        }
+    val cameraAsk =
+        rememberLauncherForActivityResult(RequestPermission()) { granted ->
+            val (callback, uri) = pendingPhoto ?: return@rememberLauncherForActivityResult
+            if (granted) {
+                camera.launch(uri)
+            } else {
+                callback.onReceiveValue(null)
+                pendingPhoto = null
+            }
+        }
+    val takePhoto by rememberUpdatedState { callback: ValueCallback<Array<Uri>> ->
+        pendingFiles?.onReceiveValue(null)
+        pendingFiles = null
+        pendingPhoto?.first?.onReceiveValue(null)
+        val uri = newPhoto(context)
+        pendingPhoto = callback to uri
+        try {
+            if (context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                camera.launch(uri)
+            } else {
+                cameraAsk.launch(Manifest.permission.CAMERA)
+            }
+            true
+        } catch (_: ActivityNotFoundException) {
+            pendingPhoto = null
+            false
+        }
+    }
+
     // A page asking for the microphone: Android asks the person the first time, then the page gets it while it records.
     var pendingMic by remember { mutableStateOf<Pair<PermissionRequest, Array<String>>?>(null) }
     val micAsk =
@@ -159,6 +197,7 @@ fun ServerScreen(
                 onLoaded = { loaded = true },
                 onPageColor = { pageColor = it },
                 onPickFiles = { callback, intent -> pickFiles(callback, intent) },
+                onTakePhoto = { callback -> takePhoto(callback) },
                 onAskMic = { request, resources -> askMic(request, resources) },
             ).apply {
                 attachHost(this, server.origin, page) { message ->
@@ -326,6 +365,7 @@ private fun serverWebView(
     onLoaded: () -> Unit,
     onPageColor: (Int) -> Unit,
     onPickFiles: (ValueCallback<Array<Uri>>, Intent) -> Boolean,
+    onTakePhoto: (ValueCallback<Array<Uri>>) -> Boolean,
     onAskMic: (PermissionRequest, Array<String>) -> Unit,
 ): WebView =
     WebView(context).apply {
@@ -350,13 +390,17 @@ private fun serverWebView(
                     view: WebView,
                     callback: ValueCallback<Array<Uri>>,
                     params: FileChooserParams,
-                ) = onPickFiles(
-                    callback,
-                    // WebView's own intent leaves out "several" even when the page asks for it.
-                    params.createIntent().apply {
-                        if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                    },
-                )
+                ) = if (params.isCaptureEnabled && params.acceptTypes.any { it.startsWith("image/") }) {
+                    onTakePhoto(callback)
+                } else {
+                    onPickFiles(
+                        callback,
+                        // WebView's own intent leaves out "several" even when the page asks for it.
+                        params.createIntent().apply {
+                            if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        },
+                    )
+                }
 
                 override fun onPermissionRequest(request: PermissionRequest) {
                     val grantable = grantableFor(request.origin.toString(), origin, request.resources)
@@ -496,6 +540,15 @@ private fun download(
     CookieManager.getInstance().getCookie(url)?.let { request.addRequestHeader("Cookie", it) }
     context.getSystemService(DownloadManager::class.java).enqueue(request)
     Toast.makeText(context, context.getString(R.string.download_started, name), Toast.LENGTH_SHORT).show()
+}
+
+/** A new file for the camera to write, in the app's cache; earlier photos are already sent, so they go. */
+private fun newPhoto(context: Context): Uri {
+    val folder = java.io.File(context.cacheDir, "camera").apply { mkdirs() }
+    folder.listFiles()?.forEach { it.delete() }
+    val file = java.io.File(folder, "photo-${System.currentTimeMillis()}.jpg")
+    return androidx.core.content.FileProvider
+        .getUriForFile(context, "${context.packageName}.files", file)
 }
 
 /** What the person picked: several files come as a list (`clipData`), which WebView's own reading misses. */

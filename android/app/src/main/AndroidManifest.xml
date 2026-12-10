@@ -66,6 +66,17 @@
                 android:resource="@xml/needs_widget" />
         </receiver>
 
+        <!-- Lets the camera app write a photo a page asked for. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/camera_paths" />
+        </provider>
+
         <!-- An answer typed or picked in a notification, sent to the person's own server. -->
         <receiver
             android:name=".notify.AnswerReceiver"
