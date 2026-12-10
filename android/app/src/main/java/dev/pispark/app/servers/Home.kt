@@ -74,12 +74,12 @@ import dev.pispark.app.ui.Signal
 import dev.pispark.app.ui.SystemBarIcons
 import dev.pispark.app.updates.Update
 import dev.pispark.app.web.NowLine
+import dev.pispark.app.web.UNDO_MS
 import dev.pispark.app.web.forgetOrigin
 import dev.pispark.app.web.seenCommand
 import dev.pispark.app.web.sendCommand
-import kotlinx.coroutines.Dispatchers
+import dev.pispark.app.web.sendLater
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** Home's three tabs, as Android's own bottom bar: what is happening, the apps, the servers. */
 private enum class Tab(
@@ -125,6 +125,8 @@ fun Home(
     val clear = { lines: List<ServerLine> ->
         val keys = lines.map { it.cleared }.toSet()
         cleared = cleared + keys
+        // Told to the servers once Undo has passed, even when Home is gone by then.
+        val seen = sendLater(UNDO_MS) { lines.forEach { sendCommand(it.server.origin, seenCommand(it.line.key)) } }
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             val result =
@@ -134,9 +136,8 @@ fun Home(
                     duration = SnackbarDuration.Short,
                 )
             if (result == SnackbarResult.ActionPerformed) {
+                seen.cancel()
                 cleared = cleared - keys
-            } else {
-                withContext(Dispatchers.IO) { lines.forEach { sendCommand(it.server.origin, seenCommand(it.line.key)) } }
             }
         }
         Unit

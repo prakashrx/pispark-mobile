@@ -10,6 +10,8 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * A PiSpark server on the list. [color] picks its colour from [SERVER_COLORS]: the app's own, never the
@@ -67,12 +69,18 @@ data class Saved(
 /** How many colours servers take turns with (the palette itself is in the UI). */
 const val SERVER_COLORS = 6
 
-/** The app's state, kept in one small JSON file and replaced whole on every change, so it is never half written. */
+/**
+ * The app's state, kept in one small JSON file. A change takes effect at once and is written after, off the
+ * caller's thread, one write at a time and always the newest state; the file is replaced whole, so it is never
+ * half written. A file that can't be read is kept aside, never written over.
+ */
 class Store(
     private val file: File,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private val state = MutableStateFlow(read())
+    private val writer = Executors.newSingleThreadExecutor { Thread(it, "store").apply { isDaemon = true } }
+    private val waiting = AtomicBoolean(false)
 
     val saved: StateFlow<Saved> = state.asStateFlow()
 
@@ -145,19 +153,39 @@ class Store(
 
     fun setNotify(edit: (Notify) -> Notify) = change { it.copy(notify = edit(it.notify)) }
 
-    private fun change(edit: (Saved) -> Saved) {
-        state.update(edit)
-        write(state.value)
+    /** Waits until every change so far is on disk. */
+    fun flush() {
+        writer.submit {}.get()
     }
 
-    private fun read(): Saved =
-        runCatching { json.decodeFromString<Saved>(file.readText()) }
-            .getOrDefault(Saved())
+    private fun change(edit: (Saved) -> Saved) {
+        state.update(edit)
+        // Changes that come while a write waits are in the state it writes.
+        if (waiting.compareAndSet(false, true)) {
+            writer.execute {
+                waiting.set(false)
+                write(state.value)
+            }
+        }
+    }
+
+    private fun read(): Saved {
+        if (!file.exists()) return Saved()
+        return runCatching { json.decodeFromString<Saved>(file.readText()) }.getOrElse {
+            // Kept for whoever can mend it: the servers in it aren't lost to the next change.
+            file.renameTo(File(file.path + ".broken-" + System.currentTimeMillis()))
+            Saved()
+        }
+    }
 
     private fun write(saved: Saved) {
-        file.parentFile?.mkdirs()
-        val next = File(file.path + ".next")
-        next.writeText(json.encodeToString(saved))
-        Files.move(next.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        try {
+            file.parentFile?.mkdirs()
+            val next = File(file.path + ".next")
+            next.writeText(json.encodeToString(saved))
+            Files.move(next.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: java.io.IOException) {
+            // A full disk: the state stands, and the next change writes it again.
+        }
     }
 }
