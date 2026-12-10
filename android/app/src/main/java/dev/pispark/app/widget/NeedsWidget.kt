@@ -35,6 +35,8 @@ import dev.pispark.app.servers.Server
 import dev.pispark.app.servers.ServerState
 import dev.pispark.app.ui.Shortcut
 import dev.pispark.app.ui.openIntent
+import dev.pispark.app.web.LineKind
+import dev.pispark.app.web.lineKind
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -72,7 +74,7 @@ fun widgetAfter(
         is ServerState.Known -> {
             val lines =
                 state.now.items
-                    .filter { it.kind == "waiting" || it.kind == "failed" }
+                    .filter { it.lineKind == LineKind.Waiting || it.lineKind == LineKind.Failed }
                     .map { WidgetLine(server.id, server.name, it.title, it.detail, it.route) }
             WidgetData((before.lines + (server.id to lines)).filterValues { it.isNotEmpty() }, before.away - server.id)
         }

@@ -95,7 +95,7 @@ fun Scanner(
     var camera by remember { mutableStateOf<Camera?>(null) }
     var torch by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (allowed) CameraPreview(onFound, onCamera = { camera = it })
+        if (allowed) CameraPreview(onFound, onCamera = { camera = it }, onFailed = { refused = true })
         Viewfinder()
         // A soft shade under the words, so they read over any room.
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f))))
@@ -175,6 +175,7 @@ private fun Viewfinder() {
 private fun CameraPreview(
     onFound: (PairingLink) -> Unit,
     onCamera: (Camera) -> Unit,
+    onFailed: () -> Unit,
 ) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
@@ -199,14 +200,29 @@ private fun CameraPreview(
                     }
                 }
         val future = ProcessCameraProvider.getInstance(context)
+        var gone = false
         future.addListener({
-            val provider = future.get()
-            val shown = Preview.Builder().build().apply { surfaceProvider = preview.surfaceProvider }
-            provider.unbindAll()
-            onCamera(provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, shown, analysis))
+            // Closed before the camera was ready: nothing to start.
+            if (gone) return@addListener
+            try {
+                val provider = future.get()
+                val shown = Preview.Builder().build().apply { surfaceProvider = preview.surfaceProvider }
+                provider.unbindAll()
+                onCamera(provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, shown, analysis))
+            } catch (_: Exception) {
+                // No back camera, or another app holds it: the address can still be typed.
+                onFailed()
+            }
         }, ContextCompat.getMainExecutor(context))
         onDispose {
-            if (future.isDone) future.get().unbindAll()
+            gone = true
+            if (future.isDone) {
+                try {
+                    future.get().unbindAll()
+                } catch (_: Exception) {
+                    // It never started.
+                }
+            }
             executor.shutdown()
         }
     }

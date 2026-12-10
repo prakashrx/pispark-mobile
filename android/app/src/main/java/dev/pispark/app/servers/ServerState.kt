@@ -23,7 +23,9 @@ import androidx.compose.ui.unit.dp
 import dev.pispark.app.R
 import dev.pispark.app.ui.Signal
 import dev.pispark.app.ui.serverColor
+import dev.pispark.app.web.LineKind
 import dev.pispark.app.web.NowState
+import dev.pispark.app.web.lineKind
 
 /** What the app knows of a server's state, once heard: its Now, that it couldn't be reached, or that it needs pairing again. */
 sealed interface ServerState {
@@ -65,7 +67,7 @@ fun describe(state: ServerState?): Pair<String, Color?> =
         is ServerState.Known -> {
             val now = state.now
             val working = now.working.size
-            val new = now.items.count { it.kind == "away" }
+            val new = now.items.count { it.lineKind == LineKind.Away }
             val busy =
                 listOfNotNull(
                     pluralStringResource(R.plurals.server_working_count, working, working).takeIf { working > 0 },

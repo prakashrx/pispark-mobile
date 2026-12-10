@@ -1,5 +1,6 @@
 package dev.pispark.app.servers
 
+import dev.pispark.app.web.LineKind
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,13 +40,13 @@ data class Notify(
     val finished: Boolean = false,
     val off: Set<String> = emptySet(),
 ) {
-    /** Whether a line of Now of this kind (PiSpark's `waiting`, `failed`, `away`) is told. */
-    fun tells(kind: String) =
+    /** Whether a line of Now of this kind is told. */
+    fun tells(kind: LineKind) =
         when (kind) {
-            "waiting" -> waiting
-            "failed" -> failed
-            "away" -> finished
-            else -> false
+            LineKind.Waiting -> waiting
+            LineKind.Failed -> failed
+            LineKind.Away -> finished
+            LineKind.Other -> false
         }
 }
 

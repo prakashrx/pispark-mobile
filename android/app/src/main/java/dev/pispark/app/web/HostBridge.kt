@@ -61,6 +61,36 @@ data class LineAnswer(
     val options: List<String> = emptyList(),
 )
 
+/** What a line of Now is about: something asks the person, didn't work, or is new; [Other] from a newer PiSpark. */
+enum class LineKind { Waiting, Failed, Away, Other }
+
+val NowLine.lineKind
+    get() =
+        when (kind) {
+            "waiting" -> LineKind.Waiting
+            "failed" -> LineKind.Failed
+            "away" -> LineKind.Away
+            else -> LineKind.Other
+        }
+
+/** Its session is still at work: by the state the server says, or for a PiSpark from before, by its words for it. */
+val NowLine.busy
+    get() =
+        state?.let { it in setOf("working", "opening", "stopping", "queued") }
+            ?: (detail in setOf("Working", "Opening", "Stopping", "Queued"))
+
+/** How a line that waits is answered in a notification; [Other] from a newer PiSpark, which isn't offered. */
+enum class AnswerKind { Confirm, Select, Typed, Other }
+
+val LineAnswer.answerKind
+    get() =
+        when (kind) {
+            "confirm" -> AnswerKind.Confirm
+            "select" -> AnswerKind.Select
+            "input", "reply" -> AnswerKind.Typed
+            else -> AnswerKind.Other
+        }
+
 /** What a server's mark shows, and the first lines of its Now. */
 @Serializable
 data class NowState(
