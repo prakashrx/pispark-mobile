@@ -34,6 +34,7 @@ import dev.pispark.app.servers.ComingIn
 import dev.pispark.app.servers.EdgeHandles
 import dev.pispark.app.servers.EdgeSwitch
 import dev.pispark.app.servers.Home
+import dev.pispark.app.servers.OpenPages
 import dev.pispark.app.servers.Server
 import dev.pispark.app.servers.ServerSwitcher
 import dev.pispark.app.servers.SharePicker
@@ -58,9 +59,6 @@ import kotlinx.coroutines.launch
 /** The app's own pages, shown when no server is open. */
 private enum class Page { Home, Scan, Address, Settings, About }
 
-/** How many servers keep their page loaded, so switching back is instant and lands where it was. */
-private const val KEPT = 3
-
 /**
  * The app opens on Now, across every server (or, with none yet, the first run); a shortcut, notification or
  * the widget opens its server.
@@ -80,17 +78,11 @@ fun App(
     // The app starts on Now, across every server: a server that can't be reached never holds it up.
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var page by rememberSaveable { mutableStateOf(Page.Home) }
-    // The servers kept loaded, latest first, and the page each opened on first (a pairing link opens pairing once).
-    var kept by remember { mutableStateOf(listOf<String>()) }
-    var starts by remember { mutableStateOf(mapOf<String, String>()) }
-    // A screen to show in a server already loaded (a tap on all servers): its page opens it.
-    var goes by remember { mutableStateOf(mapOf<String, String>()) }
-    // Something shared from another app, on its way to the page of the server the person chose.
-    var shares by remember { mutableStateOf(mapOf<String, String>()) }
+    // The servers' pages kept loaded, latest first: where each opened, what it is asked to show, where it is.
+    var pages by remember { mutableStateOf(OpenPages()) }
     var scanned by remember { mutableStateOf<PairingLink?>(null) }
-    // How each server stands, live while the app is on screen; and the screen each was on, kept while the app runs.
+    // How each server stands, live while the app is on screen.
     val states by context.watch.states.collectAsStateWithLifecycle()
-    var where by remember { mutableStateOf(mapOf<String, String>()) }
     // The screen on view last, for the app icon's "back to" shortcut: which server, its route and title.
     var lastScreen by remember { mutableStateOf<Pair<String, Pair<String, String>>?>(null) }
     // Releases ask for the newest release once per start (an update when it is newer); debug builds are installed by hand.
@@ -120,22 +112,17 @@ fun App(
 
     val servers = saved.servers
     val open = servers.find { it.id == openId }
-    kept = kept.filter { id -> servers.any { it.id == id } }
+    // A server removed takes its page with it.
+    LaunchedEffect(servers) { pages = pages.keeping(servers) }
+    val kept = pages.pages.filter { page -> servers.any { it.id == page.id } }
 
     fun show(
         server: Server,
         start: String? = null,
         route: String? = null,
     ) {
-        val origin = server.origin
-        if (server.id !in kept) {
-            // Where it was last, even from an earlier run: opening a server goes back there.
-            val place = route ?: where[server.id] ?: saved.places[server.id]
-            starts = starts + (server.id to (start ?: place?.let { "$origin/$it" } ?: "$origin/"))
-        } else if (route != null) {
-            goes = goes + (server.id to route)
-        }
-        kept = (listOf(server.id) + kept.filterNot { it == server.id }).take(KEPT)
+        // Where it was last, even from an earlier run: opening a server goes back there.
+        pages = pages.show(server, start, route, place = saved.places[server.id])
         openId = server.id
         store.setLast(server.id)
     }
@@ -149,8 +136,8 @@ fun App(
     // Shared from another app: with one server it goes there; with more, the person picks one.
     val sharing by shared.collectAsStateWithLifecycle()
     val shareTo = { server: Server, text: String ->
-        shares = shares + (server.id to text)
         show(server)
+        pages = pages.shared(server.id, text)
         shared.value = null
     }
     LaunchedEffect(sharing, servers) {
@@ -175,8 +162,6 @@ fun App(
 
     // Swiping across a page, or dragging an edge handle: the server coming in beside the one on screen.
     val switch = remember { EdgeSwitch() }
-    // The servers whose page says where it scrolls sideways itself: a swipe anywhere on them moves between servers.
-    var touches by remember { mutableStateOf(setOf<String>()) }
     val haptics = LocalHapticFeedback.current
     val swipe =
         remember(servers, openId) {
@@ -200,7 +185,8 @@ fun App(
     val coming = if (current >= 0 && servers.size >= 2 && direction != 0) servers[(current + direction).mod(servers.size)] else null
 
     Box(Modifier.fillMaxSize().onSizeChanged { switch.width = it.width }) {
-        kept.forEach { id ->
+        kept.forEach { loaded ->
+            val id = loaded.id
             val server = servers.first { it.id == id }
             val visible = id == openId
             val shown = visible || id == coming?.id
@@ -213,15 +199,15 @@ fun App(
                 ) {
                     ServerScreen(
                         server = server,
-                        start = starts[id] ?: "${server.origin}/",
+                        start = loaded.start,
                         state = states[id],
                         visible = visible,
-                        atHome = where[id] == "#/",
+                        atHome = loaded.where == "#/",
                         onClose = ::home,
-                        go = goes[id],
-                        onGone = { goes = goes - id },
-                        share = shares[id],
-                        onShared = { shares = shares - id },
+                        go = loaded.go,
+                        onGone = { pages = pages.gone(id) },
+                        share = loaded.share,
+                        onShared = { pages = pages.shared(id, null) },
                         swipe = swipe.takeIf { visible },
                         onHeard = { message ->
                             when (message) {
@@ -235,7 +221,7 @@ fun App(
                                 }
 
                                 is FromPage.Where -> {
-                                    where = where + (id to message.route)
+                                    pages = pages.at(id, message.route)
                                     store.setPlace(id, message.route)
                                     if (visible && message.route != "#/" && message.title.isNotEmpty()) {
                                         lastScreen = id to (message.route to message.title)
@@ -247,7 +233,7 @@ fun App(
                                 }
 
                                 is FromPage.Hello -> {
-                                    touches = if (message.touch) touches + id else touches - id
+                                    pages = pages.touch(id, message.touch)
                                 }
 
                                 FromPage.NotifySettings -> {
@@ -264,9 +250,9 @@ fun App(
                 }
             }
         }
-        coming?.takeIf { it.id !in kept }?.let { ComingIn(it, states[it.id], switch) }
+        coming?.takeIf { pages[it.id] == null }?.let { ComingIn(it, states[it.id], switch) }
         // A PiSpark from before can't say where it scrolls sideways: its page keeps the edge handles.
-        if (open != null && servers.size >= 2 && open.id !in touches) {
+        if (open != null && servers.size >= 2 && pages[open.id]?.touch != true) {
             EdgeHandles(switch, servers, current, onSwitch = { show(it) })
         }
         if (open == null) {

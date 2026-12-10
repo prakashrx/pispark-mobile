@@ -28,12 +28,23 @@ private const val NOTIFICATION = "dev.pispark.app.NOTIFICATION"
 /** Where a typed answer is found in what the notification hands back. */
 const val TYPED = "dev.pispark.app.TYPED"
 
+/** An answer from a notification: yes or no, or words (an option picked, or what was typed). */
+sealed interface Answer {
+    data class Choice(
+        val yes: Boolean,
+    ) : Answer
+
+    data class Text(
+        val text: String,
+    ) : Answer
+}
+
 /** The answer a notification's action sends: a fixed [value] (yes, no, an option), or what is typed when it has none. */
 fun answerIntent(
     context: Context,
     origin: String,
     answer: LineAnswer,
-    value: Any?,
+    value: Answer?,
     notification: Int,
     request: Int,
 ): PendingIntent {
@@ -45,8 +56,15 @@ fun answerIntent(
             .apply {
                 answer.dialog?.let { putExtra(DIALOG, it) }
                 when (value) {
-                    is Boolean -> putExtra(YES, value)
-                    is String -> putExtra(TEXT, value)
+                    is Answer.Choice -> {
+                        putExtra(YES, value.yes)
+                    }
+
+                    is Answer.Text -> {
+                        putExtra(TEXT, value.text)
+                    }
+
+                    null -> {}
                 }
             }
     // A typed answer is written into the intent by Android, so that one must stay mutable.
@@ -70,18 +88,19 @@ class AnswerReceiver : BroadcastReceiver() {
             return
         }
         val dialog = intent.getStringExtra(DIALOG)
-        val value: Any? =
+        val value: Answer =
             if (intent.hasExtra(YES)) {
-                intent.getBooleanExtra(YES, false)
+                Answer.Choice(intent.getBooleanExtra(YES, false))
             } else {
-                intent.getStringExtra(TEXT)
-            } ?: RemoteInput
-                .getResultsFromIntent(intent)
-                ?.getCharSequence(TYPED)
-                ?.toString()
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() }
-        if (value == null) return
+                (
+                    intent.getStringExtra(TEXT) ?: RemoteInput
+                        .getResultsFromIntent(intent)
+                        ?.getCharSequence(TYPED)
+                        ?.toString()
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                )?.let { Answer.Text(it) }
+            } ?: return
         val notification = intent.getIntExtra(NOTIFICATION, 0)
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
@@ -98,7 +117,7 @@ class AnswerReceiver : BroadcastReceiver() {
 fun answerCommand(
     session: String,
     dialog: String?,
-    value: Any,
+    value: Answer,
     id: String = UUID.randomUUID().toString(),
 ) = buildJsonObject {
     put("commandId", id)
@@ -106,9 +125,21 @@ fun answerCommand(
     if (dialog != null) {
         put("type", "answer")
         put("dialogId", dialog)
-        put("value", if (value is Boolean) JsonPrimitive(value) else JsonPrimitive(value.toString()))
+        put(
+            "value",
+            when (value) {
+                is Answer.Choice -> JsonPrimitive(value.yes)
+                is Answer.Text -> JsonPrimitive(value.text)
+            },
+        )
     } else {
         put("type", "start")
-        put("text", value.toString())
+        put(
+            "text",
+            when (value) {
+                is Answer.Choice -> value.yes.toString()
+                is Answer.Text -> value.text
+            },
+        )
     }
 }

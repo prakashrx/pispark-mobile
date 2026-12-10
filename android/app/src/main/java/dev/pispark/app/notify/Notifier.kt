@@ -15,17 +15,17 @@ import dev.pispark.app.servers.Notify
 import dev.pispark.app.servers.Server
 import dev.pispark.app.ui.Shortcut
 import dev.pispark.app.ui.openIntent
+import dev.pispark.app.web.AnswerKind
 import dev.pispark.app.web.LineAnswer
+import dev.pispark.app.web.LineKind
 import dev.pispark.app.web.NowLine
+import dev.pispark.app.web.answerKind
+import dev.pispark.app.web.lineKind
 
 private const val FOR_YOU = "for-you"
 private const val CONNECTION = "connection"
 private const val GROUP = "dev.pispark.app.NOW"
 const val ONGOING_ID = 1
-
-/** A session still at work: by the state the server says, or for a PiSpark from before, by its words for it. */
-private fun NowLine.busy() =
-    state?.let { it in setOf("working", "opening", "stopping", "queued") } ?: (detail in setOf("Working", "Opening", "Stopping", "Queued"))
 
 private const val SUMMARY_ID = 2
 
@@ -82,16 +82,8 @@ class Notifier(
         muted: List<String> = emptyList(),
     ) {
         val before = shown[server.id].orEmpty()
-        // Sessions that finished before the app was listening (or before finished ones were told) stay quiet.
-        val earlier = heard[server.id]
-        // A session still at work is not finished yet: it is told once it stops, with how it ended.
-        val told =
-            now.filter { line ->
-                notify.tells(line.kind) &&
-                    !(line.kind == "away" && line.route?.removePrefix("#/app/") in muted) &&
-                    (line.kind != "away" || (!line.busy() && (line.key in before || (earlier != null && line.key !in earlier))))
-            }
-        heard[server.id] = now.filter { !it.busy() || it.kind != "away" }.map { it.key }.toSet()
+        val told = toldLines(now, notify, muted, before.keys, heard[server.id])
+        heard[server.id] = heardKeys(now)
         val keys = told.map { it.key }.toSet()
         (before.keys - keys).forEach { manager.cancel(idOf(server, it)) }
         // New lines are told with a sound; a line whose words changed is shown again quietly.
@@ -151,8 +143,15 @@ class Notifier(
                 .setGroup(GROUP)
                 .setAutoCancel(true)
                 .setSilent(quiet)
-                .setCategory(if (line.kind == "waiting") NotificationCompat.CATEGORY_MESSAGE else NotificationCompat.CATEGORY_STATUS)
-                .setContentIntent(open(Shortcut(server.id, line.route), id))
+                .setCategory(
+                    if (line.lineKind ==
+                        LineKind.Waiting
+                    ) {
+                        NotificationCompat.CATEGORY_MESSAGE
+                    } else {
+                        NotificationCompat.CATEGORY_STATUS
+                    },
+                ).setContentIntent(open(Shortcut(server.id, line.route), id))
                 .apply { line.answer?.let { answer -> actions(server, answer, id).forEach(::addAction) } }
                 .build()
         manager.notify(id, notification)
@@ -167,21 +166,24 @@ class Notifier(
         // Each action has its own request code, or Android would hand the same intent to all of them.
         fun fixed(
             label: String,
-            value: Any,
+            value: Answer,
             at: Int,
         ) = NotificationCompat.Action
             .Builder(0, label, answerIntent(context, server.origin, answer, value, id, id * 8 + at))
             .build()
-        return when (answer.kind) {
-            "confirm" -> {
-                listOf(fixed(context.getString(R.string.answer_yes), true, 1), fixed(context.getString(R.string.answer_no), false, 2))
+        return when (answer.answerKind) {
+            AnswerKind.Confirm -> {
+                listOf(
+                    fixed(context.getString(R.string.answer_yes), Answer.Choice(true), 1),
+                    fixed(context.getString(R.string.answer_no), Answer.Choice(false), 2),
+                )
             }
 
-            "select" -> {
-                answer.options.take(3).mapIndexed { at, option -> fixed(option.take(24), option, at + 1) }
+            AnswerKind.Select -> {
+                answer.options.take(3).mapIndexed { at, option -> fixed(option.take(24), Answer.Text(option), at + 1) }
             }
 
-            "input", "reply" -> {
+            AnswerKind.Typed -> {
                 val typed = RemoteInput.Builder(TYPED).setLabel(context.getString(R.string.answer_reply)).build()
                 listOf(
                     NotificationCompat.Action
@@ -195,7 +197,7 @@ class Notifier(
                 )
             }
 
-            else -> {
+            AnswerKind.Other -> {
                 emptyList()
             }
         }

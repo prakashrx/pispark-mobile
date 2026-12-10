@@ -41,7 +41,9 @@ import dev.pispark.app.ui.AgentIcon
 import dev.pispark.app.ui.LineIcon
 import dev.pispark.app.ui.SectionLabel
 import dev.pispark.app.ui.Signal
+import dev.pispark.app.web.LineKind
 import dev.pispark.app.web.NowLine
+import dev.pispark.app.web.lineKind
 import java.time.Duration
 import java.time.Instant
 
@@ -74,9 +76,9 @@ fun combinedNow(
         servers
             .flatMap { server -> (states[server.id] as? ServerState.Known)?.let(pick).orEmpty().map { ServerLine(server, it) } }
             .sortedByDescending { it.line.at.orEmpty() }
-    val items = { kind: String -> { known: ServerState.Known -> known.now.items.filter { it.kind == kind } } }
+    val items = { kind: LineKind -> { known: ServerState.Known -> known.now.items.filter { it.lineKind == kind } } }
     return CombinedNow(
-        needs = lines(items("waiting")) + lines(items("failed")),
+        needs = lines(items(LineKind.Waiting)) + lines(items(LineKind.Failed)),
         working = lines { it.now.working },
         away =
             lines { known ->
@@ -84,7 +86,7 @@ fun combinedNow(
                     known.now.working
                         .map { it.key }
                         .toSet()
-                known.now.items.filter { it.kind == "away" && it.key !in working }
+                known.now.items.filter { it.lineKind == LineKind.Away && it.key !in working }
             }.filter { it.cleared !in cleared },
     )
 }
@@ -103,7 +105,7 @@ fun NowTab(
     LazyColumn(Modifier.padding(horizontal = 20.dp)) {
         top()
         group(R.string.needs_you, now.needs, onOpen) { line ->
-            if (line.kind == "failed") Dot(Signal.failed) else Dot(Signal.waiting)
+            if (line.lineKind == LineKind.Failed) Dot(Signal.failed) else Dot(Signal.waiting)
         }
         group(R.string.now_working, now.working, onOpen) {
             CircularProgressIndicator(
