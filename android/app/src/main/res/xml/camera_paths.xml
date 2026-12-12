@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Photos the camera takes for a page, kept in the cache until the next one. -->
+<!-- Files the app hands other apps for a page: photos the camera takes, and what a page shares. Kept in the cache until the next one. -->
 <paths>
     <cache-path name="camera" path="camera/" />
+    <cache-path name="shared" path="shared/" />
 </paths>

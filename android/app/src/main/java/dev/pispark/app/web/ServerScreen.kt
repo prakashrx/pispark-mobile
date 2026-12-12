@@ -11,8 +11,11 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Environment
+import android.os.Message
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
@@ -27,10 +30,13 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.activity.result.contract.ActivityResultContracts.TakePicture
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,6 +68,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -166,22 +175,27 @@ fun ServerScreen(
         }
     }
 
-    // A page asking for the microphone: Android asks the person the first time, then the page gets it while it records.
-    var pendingMic by remember { mutableStateOf<Pair<PermissionRequest, Array<String>>?>(null) }
-    val micAsk =
-        rememberLauncherForActivityResult(RequestPermission()) { granted ->
-            pendingMic?.let { (request, resources) -> if (granted) request.grant(resources) else request.deny() }
-            pendingMic = null
+    // A page asking for the microphone, camera or location: Android asks the person the first time, then the page
+    // hears back (it reads what was allowed itself). One question at a time: a new one answers the last as refused.
+    var pendingAsk by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val phoneAsk =
+        rememberLauncherForActivityResult(RequestMultiplePermissions()) {
+            pendingAsk?.invoke()
+            pendingAsk = null
         }
-    val askMic by rememberUpdatedState { request: PermissionRequest, resources: Array<String> ->
-        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            request.grant(resources)
+    val ask by rememberUpdatedState { permissions: Array<String>, then: () -> Unit ->
+        val missing = permissions.filterNot { context.has(it) }
+        if (missing.isEmpty()) {
+            then()
         } else {
-            pendingMic?.first?.deny()
-            pendingMic = request to resources
-            micAsk.launch(Manifest.permission.RECORD_AUDIO)
+            pendingAsk?.invoke()
+            pendingAsk = then
+            phoneAsk.launch(missing.toTypedArray())
         }
     }
+
+    // A page's video (or anything) in full screen: over the whole screen, system bars hidden; Back leaves it.
+    var fullScreen by remember { mutableStateOf<Pair<View, WebChromeClient.CustomViewCallback>?>(null) }
 
     val heard by rememberUpdatedState(onHeard)
     val page = remember(server.id, attempt) { PageLink() }
@@ -198,8 +212,10 @@ fun ServerScreen(
                 onPageColor = { pageColor = it },
                 onPickFiles = { callback, intent -> pickFiles(callback, intent) },
                 onTakePhoto = { callback -> takePhoto(callback) },
-                onAskMic = { request, resources -> askMic(request, resources) },
+                onAsk = { permissions, then -> ask(permissions, then) },
+                onFullScreen = { fullScreen = it },
             ).apply {
+                attachShare(this, server.origin)
                 attachHost(this, server.origin, page) { message ->
                     when (message) {
                         // Each touch's answer stays with the page's frame; the rest is for the app.
@@ -274,7 +290,10 @@ fun ServerScreen(
         }
     }
     // Back goes back in the page until its home; from there it goes to all servers, not through every page before.
-    BackHandler(enabled = visible) { if (shown == null && loaded && !atHome && webView.canGoBack()) webView.goBack() else onClose() }
+    BackHandler(enabled = visible) {
+        fullScreen?.let { return@BackHandler it.second.onCustomViewHidden() }
+        if (shown == null && loaded && !atHome && webView.canGoBack()) webView.goBack() else onClose()
+    }
 
     val background = pageColor?.let(::Color) ?: MaterialTheme.colorScheme.background
     if (visible) SystemBarIcons(background)
@@ -305,6 +324,25 @@ fun ServerScreen(
                 }
             }
         }
+        fullScreen?.let { (view, _) -> FullScreen(view) }
+    }
+}
+
+/** [view] over the whole screen, edge to edge, with the system bars hidden until a swipe shows them. */
+@Composable
+private fun FullScreen(view: View) {
+    val window = LocalActivity.current?.window
+    DisposableEffect(view, window) {
+        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
+        bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose { bars?.show(WindowInsetsCompat.Type.systemBars()) }
+    }
+    key(view) {
+        AndroidView(
+            factory = { view.apply { (parent as? ViewGroup)?.removeView(this) } },
+            modifier = Modifier.fillMaxSize().background(Color.Black),
+        )
     }
 }
 
@@ -366,7 +404,8 @@ private fun serverWebView(
     onPageColor: (Int) -> Unit,
     onPickFiles: (ValueCallback<Array<Uri>>, Intent) -> Boolean,
     onTakePhoto: (ValueCallback<Array<Uri>>) -> Boolean,
-    onAskMic: (PermissionRequest, Array<String>) -> Unit,
+    onAsk: (Array<String>, () -> Unit) -> Unit,
+    onFullScreen: (Pair<View, WebChromeClient.CustomViewCallback>?) -> Unit,
 ): WebView =
     WebView(context).apply {
         // Without a fixed size the page's viewport units (PiSpark's 100dvh) measure 0 and nothing shows.
@@ -377,15 +416,26 @@ private fun serverWebView(
             allowFileAccess = false
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            setSupportMultipleWindows(false)
-            setGeolocationEnabled(false)
+            // A page's new tab or window (window.open, a link to _blank) comes to onCreateWindow, which opens it.
+            setSupportMultipleWindows(true)
+            setGeolocationEnabled(true)
             // Lets PiSpark's web UI tell it runs in this app, without any change to PiSpark today.
             userAgentString = "$userAgentString PiSparkAndroid/${BuildConfig.VERSION_NAME}"
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
         webViewClient = ServerClient(origin, onProblem, onLoaded, onPageColor)
+        val page = this
+        val has = { permission: String -> context.has(permission) }
         webChromeClient =
             object : WebChromeClient() {
+                // The one new window waiting for its address; a newer one replaces it.
+                private var opening: WebView? = null
+
+                private fun close(window: WebView) {
+                    if (opening == window) opening = null
+                    window.destroy()
+                }
+
                 override fun onShowFileChooser(
                     view: WebView,
                     callback: ValueCallback<Array<Uri>>,
@@ -404,13 +454,81 @@ private fun serverWebView(
 
                 override fun onPermissionRequest(request: PermissionRequest) {
                     val grantable = grantableFor(request.origin.toString(), origin, request.resources)
-                    if (grantable.isEmpty()) request.deny() else onAskMic(request, grantable)
+                    if (grantable.isEmpty()) return request.deny()
+                    onAsk(permissionsFor(grantable)) {
+                        val allowed = grantable.filter { permissionsFor(arrayOf(it)).all(has) }
+                        if (allowed.isEmpty()) request.deny() else request.grant(allowed.toTypedArray())
+                    }
+                }
+
+                override fun onGeolocationPermissionsShowPrompt(
+                    asking: String,
+                    callback: GeolocationPermissions.Callback,
+                ) {
+                    if (!isOwnPage(asking, origin)) return callback.invoke(asking, false, false)
+                    onAsk(LOCATION) { callback.invoke(asking, LOCATION.any(has), false) }
+                }
+
+                override fun onShowCustomView(
+                    view: View,
+                    callback: CustomViewCallback,
+                ) = onFullScreen(view to callback)
+
+                override fun onHideCustomView() = onFullScreen(null)
+
+                // A new tab, as a browser would open it, but only on a tap: an empty window catches its first
+                // address, which then opens as any link does (the server's own in the page, the rest outside).
+                override fun onCreateWindow(
+                    view: WebView,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message,
+                ): Boolean {
+                    if (!isUserGesture) return false
+                    opening?.let(::close)
+                    val window = WebView(view.context)
+                    window.webViewClient =
+                        object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView,
+                                request: WebResourceRequest,
+                            ): Boolean {
+                                val url = request.url.toString()
+                                when (navigationFor(url, origin)) {
+                                    Navigation.InApp -> page.loadUrl(url)
+                                    Navigation.Outside -> openOutside(context, url)
+                                    Navigation.Blocked -> Unit
+                                }
+                                window.post { close(window) }
+                                return true
+                            }
+
+                            override fun onRenderProcessGone(
+                                view: WebView,
+                                detail: RenderProcessGoneDetail,
+                            ): Boolean {
+                                close(window)
+                                return true
+                            }
+                        }
+                    window.webChromeClient =
+                        object : WebChromeClient() {
+                            override fun onCloseWindow(closed: WebView) {
+                                close(closed)
+                            }
+                        }
+                    opening = window
+                    (resultMsg.obj as WebView.WebViewTransport).webView = window
+                    resultMsg.sendToTarget()
+                    return true
                 }
             }
         setDownloadListener { url, userAgent, disposition, mime, _ ->
             if (navigationFor(url, origin) == Navigation.InApp) download(context, url, userAgent, disposition, mime)
         }
     }
+
+private fun Context.has(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
 private class ServerClient(
     private val origin: String,
