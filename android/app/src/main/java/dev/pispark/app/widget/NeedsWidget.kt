@@ -2,6 +2,8 @@ package dev.pispark.app.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,6 +39,8 @@ import dev.pispark.app.ui.Shortcut
 import dev.pispark.app.ui.openIntent
 import dev.pispark.app.web.LineKind
 import dev.pispark.app.web.lineKind
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -97,12 +101,23 @@ private val json = Json { ignoreUnknownKeys = true }
 
 private fun file(context: Context) = File(context.filesDir, "widget.json")
 
-/** One change at a time: each reads what the last one wrote. */
+/** One change at a time: each starts from what the last one left. */
 private val writing = Mutex()
 
-/** What the widget last knew; read where the widget is drawn, which may be a fresh process. */
-fun readWidget(context: Context): WidgetData =
+/** What the widget last knew, as written. */
+private fun readWidget(context: Context): WidgetData =
     runCatching { json.decodeFromString<WidgetData>(file(context).readText()) }.getOrDefault(WidgetData())
+
+private val opening = Any()
+private var shown: MutableStateFlow<WidgetData>? = null
+
+/**
+ * What the widget shows, as it changes: read from the file once per process, then set by each
+ * change. A widget being drawn follows it: Glance calls [NeedsWidget.provideGlance] only when a
+ * session starts, and the session lives on across updates.
+ */
+private fun shownIn(context: Context): MutableStateFlow<WidgetData> =
+    synchronized(opening) { shown ?: MutableStateFlow(readWidget(context)).also { shown = it } }
 
 /** Changes what the widget shows, and redraws it when that changed. Written whole, so it is never half written. */
 private suspend fun changeWidget(
@@ -111,19 +126,21 @@ private suspend fun changeWidget(
 ) {
     val changed =
         writing.withLock {
-            val before = readWidget(context)
+            val before = shownIn(context).value
             val after = edit(before)
             if (after == before) return@withLock false
             try {
                 val next = File(context.filesDir, "widget.json.next")
                 next.writeText(json.encodeToString(after))
                 Files.move(next.toPath(), file(context).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                shownIn(context).value = after
                 true
             } catch (_: java.io.IOException) {
                 // Shown again from the next change.
                 false
             }
         }
+    // A widget being drawn follows `shown`; one that isn't is drawn afresh.
     if (changed) NeedsWidget().updateAll(context)
 }
 
@@ -151,8 +168,11 @@ class NeedsWidget : GlanceAppWidget() {
         context: Context,
         id: GlanceId,
     ) {
-        val widget = readWidget(context)
-        provideContent { GlanceTheme { Content(context, widget.all, widget.away) } }
+        val data: StateFlow<WidgetData> = shownIn(context)
+        provideContent {
+            val widget by data.collectAsState()
+            GlanceTheme { Content(context, widget.all, widget.away) }
+        }
     }
 }
 
