@@ -19,7 +19,7 @@ android/app/src/main/java/dev/pispark/app/
   notify/           NotifyService (keeps the ServerWatch going while the app is away; notifications follow it), Notifier (the grouped notifications), Told (which lines are told), Notifications (start, stop, the 15-minute check, battery), TurnOn
   pairing/          FirstRun, Scanner (CameraX + ZXing), PairingLink, ConfirmPairing + Pair, AddressPage
   settings/         SettingsPage (notifications, the lock), AboutPage (the version, what's new, the update), Rows (their shared rows)
-  web/              ServerScreen (the WebView), HostBridge (host contract), Command (PiSpark's commands, as the page's sign-in), Navigation (which links stay), Forget
+  web/              ServerScreen (the WebView), HostBridge (host contract), Command (PiSpark's commands, as the page's sign-in), Navigation (which links stay), PagePermissions (what a page may use of the phone), PageShare (the web's share button, to Android's sheet), Forget
   lock/             Lock (biometric prompt, when to ask), LockScreen
   ui/               Theme (PiSpark's colours and Inter), AgentIcon (an app's icon from its server, drawn by Coil), shared parts, app-icon shortcuts, server colours, system-bar icons
   updates/          Asks GitHub for a newer release (releases only); Install hands its APK to Android's installer
@@ -47,7 +47,7 @@ cd android
 
 Kotlin warnings and lint warnings fail the build. Format with `./gradlew spotlessApply` (ktlint, 140 columns). CI runs the same on every pull request; Actions are pinned to commits, the Gradle wrapper is validated, and Dependabot proposes updates weekly after a 7-day cooldown.
 
-Before a change counts as done, try it on an emulator (or a phone) against a real PiSpark: `adb reverse tcp:5200 tcp:5200` and add `http://127.0.0.1:5200` in a debug build. Also start a shrunk release build (`assembleRelease`, signed with the debug key by `apksigner`) on the emulator before a new dependency ships: R8 strips what a library reads by name, and only a release build shows it. Say what you tested live and what only automatically.
+Before a change counts as done, try it on an emulator (or a phone) against a real PiSpark: `adb reverse tcp:5200 tcp:5200` and add `http://127.0.0.1:5200` in a debug build. Also start a shrunk release build (`assembleRelease`, signed with the debug key by `apksigner`) on the emulator before a new dependency ships: R8 strips what a library reads by name, and only a release build shows it. Say what you tested live and what only automatically. A change to what pages can use (permissions, share, new tabs, full screen) is tried with `checks/web-features.html`: copy it into the dev PiSpark checkout's `apps/web/public`, open `/web-features.html` in the app and tap each row.
 
 ## Releases
 

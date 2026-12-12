@@ -15,7 +15,7 @@ A small Android app for [PiSpark](https://github.com/prakashrx/pispark): it show
 - **A home-screen widget:** what needs you on every server, with a count; a tap goes straight to it.
 - **Share into PiSpark:** share a link or some text from any app; pick the server in Android's sheet and it starts a new session there with it, ready to send.
 - **Files:** pick one or several files to attach; downloads go to Downloads.
-- **Voice:** a PiSpark page or extension that records (voice input) can use the microphone. Android asks the first time; only your servers' own pages can ask.
+- **Works like a browser for your server's pages:** voice, video and photos (microphone and camera), where you are (location), Share to other apps, full-screen video, and links that open a new tab (other sites open in your browser). Android asks the first time for the microphone, camera and location; only your servers' own pages can ask.
 
 Everything you see inside a server is that server's PiSpark, so every PiSpark update, and every extension's own screens, reach the app without an app update.
 

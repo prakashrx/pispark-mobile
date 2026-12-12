@@ -1,0 +1,114 @@
+<!doctype html>
+<!--
+  What a page can use in the app, tried one by one. Served from the server's own origin (copy it into a PiSpark
+  checkout's apps/web/public on dev, then open /web-features.html in the app). Each button needs a tap, as the
+  features themselves do; each row says what happened.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Web features</title>
+    <style>
+      body { font: 15px system-ui, sans-serif; margin: 16px; color: #222; background: #fff; }
+      @media (prefers-color-scheme: dark) { body { color: #ddd; background: #111; } }
+      .row { display: flex; gap: 12px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid #8884; }
+      button { font: inherit; min-width: 9em; padding: 8px; }
+      .out { flex: 1; word-break: break-word; }
+      video { width: 100%; max-height: 30vh; background: #000; }
+    </style>
+  </head>
+  <body>
+    <h1>Web features</h1>
+    <div id="rows"></div>
+    <video id="video" playsinline muted></video>
+    <script>
+      const rows = document.getElementById("rows");
+      const video = document.getElementById("video");
+      const checks = {
+        "Camera + mic": async () => {
+          const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+          video.srcObject = s;
+          await video.play();
+          return s.getTracks().map((t) => t.kind).join(" + ");
+        },
+        "Mic only": async () => {
+          const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+          s.getTracks().forEach((t) => t.stop());
+          return "audio";
+        },
+        Location: () =>
+          new Promise((done, fail) =>
+            navigator.geolocation.getCurrentPosition(
+              (p) => done(`${p.coords.latitude.toFixed(3)}, ${p.coords.longitude.toFixed(3)}`),
+              (e) => fail(new Error(e.message || `code ${e.code}`)),
+              { enableHighAccuracy: true, timeout: 15000 },
+            ),
+          ),
+        "Share text": async () => {
+          if (!navigator.share) throw new Error("no navigator.share");
+          await navigator.share({ title: "Web features", text: "Shared from a page", url: location.href });
+          return "share sheet asked";
+        },
+        "Share file": async () => {
+          const c = Object.assign(document.createElement("canvas"), { width: 64, height: 64 });
+          const g = c.getContext("2d");
+          g.fillStyle = "#4a7";
+          g.fillRect(0, 0, 64, 64);
+          const blob = await new Promise((r) => c.toBlob(r, "image/png"));
+          const files = [new File([blob], "square.png", { type: "image/png" })];
+          if (!navigator.canShare?.({ files })) throw new Error("canShare says no");
+          await navigator.share({ files });
+          return "share sheet asked";
+        },
+        "Full screen": async () => {
+          await (video.srcObject ? video : document.documentElement).requestFullscreen();
+          return "full screen (Back to leave)";
+        },
+        "New tab, outside": async () => (window.open("https://example.com/", "_blank") ? "opened" : "refused"),
+        "Blank tab, then sent": async () => {
+          const tab = window.open("about:blank", "_blank");
+          if (!tab) throw new Error("refused");
+          await new Promise((r) => setTimeout(r, 1000));
+          tab.location.href = "https://example.org/";
+          return "sent after 1 s";
+        },
+        "Noopener tab": async () => {
+          window.open("https://example.net/", "_blank", "noopener");
+          return "asked";
+        },
+        "Link to _blank": async () => {
+          Object.assign(document.createElement("a"), { href: "https://example.com/?link", target: "_blank" }).click();
+          return "clicked";
+        },
+        "Copy": async () => {
+          await navigator.clipboard.writeText("copied from a page " + Date.now());
+          return "copied";
+        },
+        "Paste": async () => `"${(await navigator.clipboard.readText()).slice(0, 40)}"`,
+        "Keep awake": async () => {
+          const lock = await navigator.wakeLock.request("screen");
+          setTimeout(() => lock.release(), 5000);
+          return "held for 5 s";
+        },
+        Vibrate: async () => (navigator.vibrate(200) ? "vibrated" : "refused"),
+      };
+      for (const [name, run] of Object.entries(checks)) {
+        const row = document.createElement("div");
+        row.className = "row";
+        const button = Object.assign(document.createElement("button"), { textContent: name });
+        const out = Object.assign(document.createElement("span"), { className: "out", textContent: "—" });
+        button.onclick = async () => {
+          out.textContent = "…";
+          try {
+            out.textContent = "✓ " + (await run());
+          } catch (e) {
+            out.textContent = "✗ " + (e?.name ? `${e.name}: ` : "") + (e?.message ?? e);
+          }
+        };
+        row.append(button, out);
+        rows.append(row);
+      }
+    </script>
+  </body>
+</html>
