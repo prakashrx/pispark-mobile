@@ -45,3 +45,5 @@ To try it against a PiSpark on your computer, from an emulator: `adb reverse tcp
 The app's text is set in [Inter](https://github.com/rsms/inter) (SIL Open Font License, `LICENSE-Inter.txt`), as PiSpark is.
 
 See [AGENTS.md](AGENTS.md) for how the code is organised and the rules it keeps, and [SECURITY.md](SECURITY.md) for what the app protects.
+
+Found a problem, or have an idea? Tell us in [PiSpark's issues](https://github.com/prakashrx/pispark/issues/new/choose): one list for PiSpark and this app.
